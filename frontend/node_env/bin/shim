@@ -1,0 +1,5 @@
+#!/usr/bin/env sh
+export NODE_PATH='/home/mohanraj/Desktop/CGS WORK/ai_social_automation/frontend/node_env/lib/node_modules'
+export NPM_CONFIG_PREFIX='/home/mohanraj/Desktop/CGS WORK/ai_social_automation/frontend/node_env'
+export npm_config_prefix='/home/mohanraj/Desktop/CGS WORK/ai_social_automation/frontend/node_env'
+exec 'frontend/node_env/bin/node' "$@"
