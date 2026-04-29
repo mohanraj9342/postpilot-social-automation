@@ -69,4 +69,4 @@ logs/
 *.bak
 *.tmp
 .cache/
-api.txt
+api.txtfrontend/node_env/
