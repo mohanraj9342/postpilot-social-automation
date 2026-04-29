@@ -1,10 +1,15 @@
 # ===================================================================
-# Backend Dependencies — requirements.txt
+# Backend Dependencies — requirements.txt (pinned for fast builds)
 # ===================================================================
 flask==3.0.3
 flask-cors==4.0.1
 python-dotenv==1.0.1
 supabase==2.4.6
+gotrue==2.11.3
+postgrest==0.16.11
+httpx==0.27.0
+httpcore==1.0.7
+h2==4.1.0
 google-genai>=1.0
 APScheduler==3.10.4
 requests==2.31.0
