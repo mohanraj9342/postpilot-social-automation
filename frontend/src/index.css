@@ -1,0 +1,135 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * { @apply border-slate-700; }
+  body {
+    @apply bg-dark-200 text-slate-100 font-sans antialiased;
+    background: linear-gradient(135deg, #0c0e18 0%, #10121e 50%, #141624 100%);
+    min-height: 100vh;
+  }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { @apply bg-dark-300; }
+  ::-webkit-scrollbar-thumb { @apply bg-slate-600 rounded-full; }
+  ::-webkit-scrollbar-thumb:hover { @apply bg-slate-500; }
+}
+
+@layer components {
+  /* ── Cards ──────────────────────────────────────────────── */
+  .glass-card {
+    @apply rounded-2xl border border-white/10 bg-white/5 backdrop-blur-sm p-6;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.36);
+  }
+  .stat-card {
+    @apply glass-card hover:border-brand-500/40 hover:bg-white/10 transition-all duration-300 cursor-default;
+  }
+
+  /* ── Buttons ────────────────────────────────────────────── */
+  .btn-primary {
+    @apply inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-semibold text-sm
+           bg-gradient-to-r from-brand-500 to-brand-600 text-white
+           hover:from-brand-400 hover:to-brand-500 active:scale-95
+           shadow-lg shadow-brand-500/25 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+  .btn-secondary {
+    @apply inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-semibold text-sm
+           bg-white/10 text-slate-200 border border-white/10
+           hover:bg-white/25 hover:border-white/20 active:scale-95 transition-all duration-200;
+  }
+  .btn-danger {
+    @apply inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-semibold text-sm
+           bg-red-500/20 text-red-400 border border-red-500/30
+           hover:bg-red-500/30 active:scale-95 transition-all duration-200;
+  }
+  .btn-ghost {
+    @apply inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-slate-400
+           hover:text-slate-200 hover:bg-white/5 transition-all duration-200;
+  }
+  .btn-icon {
+    @apply flex items-center justify-center w-9 h-9 rounded-lg text-slate-400
+           hover:text-slate-200 hover:bg-white/10 transition-all duration-200;
+  }
+
+  /* ── Form Inputs ─────────────────────────────────────────── */
+  .input-field {
+    @apply w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-slate-100
+           placeholder-slate-500 focus:outline-none focus:border-brand-500/60 focus:bg-white/10
+           transition-all duration-200;
+  }
+  .select-field {
+    @apply input-field appearance-none cursor-pointer;
+  }
+  .textarea-field {
+    @apply input-field resize-none;
+  }
+  .label {
+    @apply block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5;
+  }
+
+  /* ── Badges ──────────────────────────────────────────────── */
+  .badge {
+    @apply inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold;
+  }
+  .badge-green  { @apply badge bg-emerald-500/20 text-emerald-400 border border-emerald-500/30; }
+  .badge-yellow { @apply badge bg-amber-500/20 text-amber-400 border border-amber-500/30; }
+  .badge-red    { @apply badge bg-red-500/20 text-red-400 border border-red-500/30; }
+  .badge-blue   { @apply badge bg-brand-500/20 text-brand-400 border border-brand-500/30; }
+  .badge-gray   { @apply badge bg-slate-500/20 text-slate-400 border border-slate-500/30; }
+  .badge-purple { @apply badge bg-purple-500/20 text-purple-400 border border-purple-500/30; }
+
+  /* ── Table ───────────────────────────────────────────────── */
+  .table-container {
+    @apply glass-card overflow-hidden p-0;
+  }
+  .table-header {
+    @apply px-4 py-3 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider;
+  }
+  .table-cell {
+    @apply px-4 py-4 text-sm text-slate-300;
+  }
+  .table-row {
+    @apply border-t border-white/5 hover:bg-white/5 transition-colors duration-150;
+  }
+
+  /* ── Page ────────────────────────────────────────────────── */
+  .page-header {
+    @apply mb-8;
+  }
+  .page-title {
+    @apply text-2xl font-bold text-white;
+  }
+  .page-subtitle {
+    @apply text-sm text-slate-400 mt-1;
+  }
+
+  /* ── Sidebar ─────────────────────────────────────────────── */
+  .nav-item {
+    @apply flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium
+           text-slate-400 hover:text-white hover:bg-white/10 transition-all duration-200 cursor-pointer;
+  }
+  .nav-item-active {
+    @apply nav-item text-white bg-brand-500/20 border border-brand-500/30 text-brand-300;
+  }
+
+  /* ── Divider ─────────────────────────────────────────────── */
+  .divider { @apply border-t border-white/5 my-4; }
+
+  /* ── Skeleton loader ──────────────────────────────────────── */
+  .skeleton {
+    @apply rounded-lg bg-white/5 animate-pulse;
+    background: linear-gradient(90deg, rgba(255,255,255,0.04) 25%, rgba(255,255,255,0.08) 50%, rgba(255,255,255,0.04) 75%);
+    background-size: 1000px 100%;
+    animation: shimmer 2s linear infinite;
+  }
+}
+
+/* ── Platform Gradients ──────────────────────────────────── */
+.gradient-instagram { background: linear-gradient(135deg, #833ab4, #fd1d1d, #fcb045); }
+.gradient-facebook  { background: linear-gradient(135deg, #1877f2, #42a5f5); }
+.gradient-linkedin  { background: linear-gradient(135deg, #0077b5, #00a0dc); }
+
+/* ── Glow effects ─────────────────────────────────────────── */
+.glow-brand  { box-shadow: 0 0 24px rgba(26, 96, 232, 0.35); }
+.glow-green  { box-shadow: 0 0 24px rgba(16, 185, 129, 0.25); }
+.glow-red    { box-shadow: 0 0 24px rgba(239, 68,  68,  0.25); }

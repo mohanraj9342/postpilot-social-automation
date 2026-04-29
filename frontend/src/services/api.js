@@ -1,0 +1,109 @@
+import axios from 'axios'
+
+const api = axios.create({
+  baseURL: import.meta.env.VITE_API_URL || '/api',
+  timeout: 30000,
+})
+
+// Attach JWT from localStorage on every request
+api.interceptors.request.use(config => {
+  const token = localStorage.getItem('sb-access-token')
+  if (token) config.headers.Authorization = `Bearer ${token}`
+  return config
+})
+
+// Handle 401 — don't force redirect (Supabase auth manages session)
+api.interceptors.response.use(
+  res => res,
+  err => {
+    if (err.response?.status === 401) {
+      // Only remove the backend token — Supabase session stays intact
+      // The AuthContext will handle actual logout/redirect if session expires
+      localStorage.removeItem('sb-access-token')
+    }
+    return Promise.reject(err)
+  }
+)
+
+// ── Content ────────────────────────────────────────────────
+export const contentAPI = {
+  generate:      (data) => api.post('/content/generate', data),
+  save:          (data) => api.post('/content/save', data),
+  getHistory:    (params) => api.get('/content/history', { params }),
+  deleteHistory: (id)  => api.delete(`/content/history/${id}`),
+  // aliases
+  history: (params) => api.get('/content/history', { params }),
+  delete:  (id)     => api.delete(`/content/history/${id}`),
+}
+
+// ── Scheduler ──────────────────────────────────────────────
+export const schedulerAPI = {
+  getPosts:    (params) => api.get('/scheduler/posts', { params }),
+  createPost:  (data)   => api.post('/scheduler/posts', data),
+  updatePost:  (id, d)  => api.put(`/scheduler/posts/${id}`, d),
+  cancelPost:  (id)     => api.delete(`/scheduler/posts/${id}`),
+  getStats:    ()       => api.get('/scheduler/stats'),
+}
+
+// ── Automation ─────────────────────────────────────────────
+export const automationAPI = {
+  getRules:       ()         => api.get('/automation/rules'),
+  createRule:     (d)        => api.post('/automation/rules', d),
+  updateRule:     (id, d)    => api.put(`/automation/rules/${id}`, d),
+  deleteRule:     (id)       => api.delete(`/automation/rules/${id}`),
+  getDMs:         (params)   => api.get('/automation/dms', { params }),
+  generateReply:  (id, d)    => api.post(`/automation/dms/${id}/generate-reply`, d),
+  approveReply:   (id, d)    => api.post(`/automation/dms/${id}/approve-reply`, d),
+}
+
+// ── Analytics ─────────────────────────────────────────────
+export const analyticsAPI = {
+  getDashboard:  ()       => api.get('/analytics/dashboard'),
+  getEngagement: (params) => api.get('/analytics/engagement', { params }),
+}
+
+// ── Notifications ──────────────────────────────────────────
+export const notificationsAPI = {
+  getAll:    (params) => api.get('/notifications/', { params }),
+  markRead:  (id)     => api.put(`/notifications/${id}/read`),
+  markAllRead: ()     => api.put('/notifications/read-all'),
+  delete:    (id)     => api.delete(`/notifications/${id}`),
+}
+
+// ── Auth / Profile ─────────────────────────────────────────
+export const authAPI = {
+  getProfile:         ()    => api.get('/auth/profile'),
+  updateProfile:      (d)   => api.put('/auth/profile', d),
+  getSocialAccounts:  ()    => api.get('/auth/social-accounts'),
+  connectAccount:     (d)   => api.post('/auth/social-accounts', d),
+  disconnectAccount:  (id)  => api.delete(`/auth/social-accounts/${id}`),
+}
+
+// ── Admin API (uses separate admin token from sessionStorage) ───────
+const ADMIN_BASE = import.meta.env.VITE_API_URL || '/api'
+const adminAxios = axios.create({ baseURL: `${ADMIN_BASE}/admin` })
+adminAxios.interceptors.request.use(cfg => {
+  const token = sessionStorage.getItem('adminToken')
+  if (token) cfg.headers.Authorization = `Bearer ${token}`
+  return cfg
+})
+
+export const adminAPI = {
+  login:         (data)      => axios.post(`${ADMIN_BASE}/admin/login`, data),
+  getUsers:      ()          => adminAxios.get('/users'),
+  getUserStats:  (id)        => adminAxios.get(`/users/${id}/stats`),
+  toggleUser:    (id, data)  => adminAxios.put(`/users/${id}/toggle`, data),
+  getLogs:       (params)    => adminAxios.get('/logs', { params }),
+  getStats:      ()          => adminAxios.get('/stats'),
+  getPosts:      ()          => adminAxios.get('/scheduled-posts'),
+}
+
+// ── Meta OAuth ─────────────────────────────────────────────
+export const metaAPI = {
+  getLoginUrl:     ()   => api.get('/auth/meta/login'),
+  getAccounts:     ()   => api.get('/auth/meta/accounts'),
+  disconnect:      (id) => api.delete(`/auth/meta/disconnect/${id}`),
+  tokenStatus:     (id) => api.get(`/auth/meta/token-status/${id}`),
+}
+
+export default api

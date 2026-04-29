@@ -1,0 +1,888 @@
+import { useEffect, useState, useCallback } from 'react'
+import { useForm } from 'react-hook-form'
+import { schedulerAPI, authAPI, contentAPI } from '../services/api'
+import { useToast } from '../context/NotificationContext'
+import {
+  Calendar, Plus, Trash2, Clock, Loader2, Sparkles,
+  Copy, RefreshCw, Save, ArrowDown, ChevronDown, ChevronUp,
+  ArrowRight, ArrowLeft, X, Pencil
+} from 'lucide-react'
+import { PlatformBadge, StatusBadge, EmptyState, Spinner } from '../components/UIComponents'
+import { format } from 'date-fns'
+
+const PLATFORMS  = ['instagram', 'facebook', 'linkedin']
+const TONES      = ['professional', 'casual', 'humorous', 'inspirational', 'educational', 'persuasive']
+const CATEGORIES = ['marketing', 'lifestyle', 'technology', 'health', 'business', 'education', 'entertainment', 'food', 'travel', 'fashion']
+
+// Convert datetime-local string (local time) → UTC ISO string for backend
+// e.g. "2026-04-22T20:17" (IST) → "2026-04-22T14:47:00.000Z" (UTC)
+function localToISO(localDT) {
+  if (!localDT) return localDT
+  return new Date(localDT).toISOString()
+}
+
+// ── Copy button ────────────────────────────────────────────────────
+function CopyBtn({ text }) {
+  const [copied, setCopied] = useState(false)
+  const copy = () => {
+    navigator.clipboard.writeText(Array.isArray(text) ? text.map(h => `#${h}`).join(' ') : text)
+    setCopied(true); setTimeout(() => setCopied(false), 2000)
+  }
+  return (
+    <button onClick={copy} type="button" className="btn-ghost text-[11px] flex items-center gap-1 py-1 px-2">
+      {copied ? '✓ Copied' : <><Copy className="w-3 h-3" /> Copy</>}
+    </button>
+  )
+}
+
+// ── Content block ──────────────────────────────────────────────────
+function ContentBlock({ label, content, mono = false }) {
+  if (!content) return null
+  const display = Array.isArray(content) ? content.map(h => `#${h}`).join(' ') : content
+  return (
+    <div className="p-3 rounded-xl bg-white/5 border border-white/10">
+      <div className="flex items-center justify-between mb-1.5">
+        <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">{label}</span>
+        <CopyBtn text={display} />
+      </div>
+      <p className={`text-xs text-slate-200 whitespace-pre-wrap leading-relaxed ${mono ? 'font-mono' : ''}`}>{display}</p>
+    </div>
+  )
+}
+
+
+// ── Local datetime string for input[type=datetime-local] ──────────
+function toLocalDT(isoString) {
+  if (!isoString) return ''
+  const d = new Date(isoString)
+  // offset in ms
+  const offset = d.getTimezoneOffset() * 60000
+  return new Date(d.getTime() - offset).toISOString().slice(0, 16)
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// EDIT TIME MODAL — reschedule an existing post
+// ═══════════════════════════════════════════════════════════════════
+function EditTimeModal({ post, onClose, onUpdated }) {
+  const { toast } = useToast()
+  const [saving, setSaving] = useState(false)
+  const { register, handleSubmit, reset, formState: { errors } } = useForm()
+
+  // Re-populate form whenever the selected post changes
+  useEffect(() => {
+    if (post) reset({ scheduled_at: toLocalDT(post.scheduled_at) })
+  }, [post, reset])
+
+  async function onSubmit(data) {
+    setSaving(true)
+    try {
+      const res = await schedulerAPI.updatePost(post.id, {
+        scheduled_at: localToISO(data.scheduled_at),  // convert IST → UTC
+        status: 'scheduled',
+      })
+      // Use backend data if available, otherwise build from form values
+      const updated = res.data?.data || res.data || {
+        ...post,
+        scheduled_at: data.scheduled_at,
+        status: 'scheduled',
+      }
+      onUpdated(updated)   // parent will reload posts from server
+      toast('Rescheduled! 🗓️', 'success')
+      onClose()
+    } catch (err) {
+      toast(err.response?.data?.error || 'Failed to update', 'error')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (!post) return null
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative z-10 w-full max-w-sm glass-card shadow-2xl border-brand-500/30">
+        <div className="flex items-center justify-between mb-4">
+          <div>
+            <h2 className="text-base font-bold text-white flex items-center gap-2">
+              <Pencil className="w-4 h-4 text-brand-400" />
+              {post.status === 'cancelled' ? 'Reschedule Post' : 'Edit Schedule'}
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5 line-clamp-1">{post.caption}</p>
+          </div>
+          <button onClick={onClose} className="btn-icon text-slate-400"><X className="w-4 h-4" /></button>
+        </div>
+
+        {post.status === 'cancelled' && (
+          <div className="mb-4 p-2.5 rounded-lg bg-yellow-500/10 border border-yellow-500/20 text-xs text-yellow-400 flex items-center gap-2">
+            <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+            Pick a new time to reactivate this post
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+          <div>
+            <label className="label">
+              {post.status === 'cancelled' ? 'New Schedule Time *' : 'Update Schedule Time *'}
+            </label>
+            <input
+              {...register('scheduled_at', { required: 'Please pick a date and time' })}
+              type="datetime-local"
+              className="input-field"
+            />
+            {errors.scheduled_at && <p className="text-xs text-red-400 mt-1">{errors.scheduled_at.message}</p>}
+            <p className="text-[11px] text-slate-600 mt-1">
+              Current: {format(new Date(post.scheduled_at), 'MMM d, yyyy h:mm a')}
+            </p>
+          </div>
+
+          <div className="flex gap-3">
+            <button type="button" onClick={onClose} className="btn-secondary flex-1 justify-center">Cancel</button>
+            <button type="submit" disabled={saving} className="btn-primary flex-1 justify-center">
+              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Pencil className="w-4 h-4" />}
+              {post.status === 'cancelled' ? 'Reactivate' : 'Update'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// ═══════════════════════════════════════════════════════════════════
+// SCHEDULE ONLY MODAL — simple form, no AI
+// ═══════════════════════════════════════════════════════════════════
+function ScheduleOnlyModal({ open, onClose, accounts, onScheduled }) {
+  const { toast } = useToast()
+  const [saving, setSaving] = useState(false)
+  const [selectedAccounts, setSelectedAccounts] = useState([])
+  const { register, handleSubmit, reset, formState: { errors } } = useForm()
+
+  function handleClose() { reset(); setSelectedAccounts([]); onClose() }
+
+  function toggleAccount(id) {
+    setSelectedAccounts(prev =>
+      prev.includes(id) ? prev.filter(a => a !== id) : [...prev, id]
+    )
+  }
+
+  function selectAll() {
+    setSelectedAccounts(accounts.map(a => a.id))
+  }
+
+  async function onSubmit(data) {
+    if (selectedAccounts.length === 0) {
+      toast('Select at least one account', 'error')
+      return
+    }
+    setSaving(true)
+    try {
+      const payload = {
+        caption:    data.caption,
+        hashtags:   data.hashtags?.split(',').map(h => h.trim()).filter(Boolean) || [],
+        media_urls: data.media_url ? [data.media_url] : [],
+        scheduled_at: localToISO(data.scheduled_at),
+      }
+
+      // Create one post per selected account in parallel
+      const results = await Promise.all(
+        selectedAccounts.map(accountId => {
+          const acct = accounts.find(a => a.id === accountId)
+          return schedulerAPI.createPost({
+            ...payload,
+            social_account_id: accountId,
+            platform: acct?.platform || data.platform,
+          })
+        })
+      )
+
+      results.forEach(res => {
+        if (res.data?.data) onScheduled(res.data.data)
+      })
+
+      toast(`${selectedAccounts.length} post(s) scheduled! 🗓️`, 'success')
+      handleClose()
+    } catch (err) {
+      toast(err.response?.data?.error || 'Failed to schedule', 'error')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (!open) return null
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={handleClose} />
+      <div className="relative z-10 w-full max-w-lg glass-card shadow-2xl border-white/10 max-h-[90vh] overflow-y-auto">
+
+        {/* Header */}
+        <div className="flex items-center justify-between mb-5">
+          <div>
+            <h2 className="text-base font-bold text-white flex items-center gap-2">
+              <Calendar className="w-5 h-5 text-brand-400" /> Schedule Post
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">Manually write and schedule a post</p>
+          </div>
+          <button onClick={handleClose} className="btn-icon text-slate-400">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+
+          {/* Multi-account selector */}
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <label className="label mb-0">Social Accounts *
+                <span className="text-slate-500 font-normal ml-1 text-[10px]">
+                  (select one or more)
+                </span>
+              </label>
+              <button type="button" onClick={selectAll}
+                className="text-[11px] text-brand-400 hover:text-brand-300 transition-colors">
+                Select All
+              </button>
+            </div>
+            {accounts.length === 0 ? (
+              <p className="text-xs text-slate-500 p-3 rounded-lg bg-white/5 border border-white/10">
+                No connected accounts. Go to Settings → Connect with Facebook.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {accounts.map(a => {
+                  const isSelected = selectedAccounts.includes(a.id)
+                  const platformColor = a.platform === 'instagram'
+                    ? 'from-purple-500/20 to-pink-500/20 border-purple-500/30'
+                    : a.platform === 'facebook'
+                    ? 'from-blue-500/20 to-blue-600/20 border-blue-500/30'
+                    : 'from-sky-500/20 to-cyan-500/20 border-sky-500/30'
+                  return (
+                    <button
+                      key={a.id}
+                      type="button"
+                      onClick={() => toggleAccount(a.id)}
+                      className={`w-full flex items-center gap-3 p-3 rounded-xl border transition-all text-left
+                        ${isSelected
+                          ? `bg-gradient-to-r ${platformColor} border-opacity-60`
+                          : 'bg-white/5 border-white/10 hover:border-white/20'
+                        }`}
+                    >
+                      {/* Checkbox */}
+                      <div className={`w-4 h-4 rounded-md border-2 flex items-center justify-center shrink-0 transition-all
+                        ${isSelected ? 'bg-brand-500 border-brand-500' : 'border-slate-600'}`}>
+                        {isSelected && (
+                          <svg className="w-2.5 h-2.5 text-white" fill="none" viewBox="0 0 10 8">
+                            <path d="M1 4l3 3 5-6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                          </svg>
+                        )}
+                      </div>
+                      {/* Platform badge + name */}
+                      <PlatformBadge platform={a.platform} />
+                      <span className="text-sm text-slate-200 font-medium">
+                        {a.account_username || a.account_name}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+            {selectedAccounts.length === 0 && (
+              <p className="text-xs text-slate-500 mt-1.5">
+                {selectedAccounts.length === 0 ? 'No account selected' : ''}
+              </p>
+            )}
+          </div>
+
+          <div>
+            <label className="label">Caption *</label>
+            <textarea
+              {...register('caption', { required: 'Caption is required' })}
+              rows={5}
+              className="textarea-field"
+              placeholder="Write your post caption here…"
+            />
+            {errors.caption && <p className="text-xs text-red-400 mt-1">{errors.caption.message}</p>}
+          </div>
+
+          <div>
+            <label className="label">Hashtags (comma separated)</label>
+            <input {...register('hashtags')} className="input-field" placeholder="fitness, motivation, health" />
+          </div>
+
+          <div>
+            <label className="label">Image URL
+              <span className="text-yellow-400 text-[10px] font-normal ml-1">(required for Instagram)</span>
+            </label>
+            <input {...register('media_url')} className="input-field" placeholder="https://images.unsplash.com/photo-..." />
+            <p className="text-[11px] text-slate-600 mt-1">Instagram requires a public HTTPS image URL to publish</p>
+          </div>
+
+          <div>
+            <label className="label">Schedule At *</label>
+            <input
+              {...register('scheduled_at', { required: 'Date/time is required' })}
+              type="datetime-local"
+              className="input-field"
+            />
+            {errors.scheduled_at && <p className="text-xs text-red-400 mt-1">{errors.scheduled_at.message}</p>}
+          </div>
+
+          {/* Summary */}
+          {selectedAccounts.length > 0 && (
+            <div className="p-3 rounded-xl bg-brand-500/10 border border-brand-500/20 text-xs text-brand-300 flex items-center gap-2">
+              <Calendar className="w-3.5 h-3.5 shrink-0" />
+              Will post to <strong>{selectedAccounts.length}</strong> account{selectedAccounts.length > 1 ? 's' : ''} simultaneously
+            </div>
+          )}
+
+          <div className="flex gap-3 pt-2">
+            <button type="button" onClick={handleClose} className="btn-secondary flex-1 justify-center">
+              Cancel
+            </button>
+            <button type="submit" disabled={saving || selectedAccounts.length === 0} className="btn-primary flex-1 justify-center">
+              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Calendar className="w-4 h-4" />}
+              {saving ? 'Scheduling…' : `Schedule${selectedAccounts.length > 1 ? ` (${selectedAccounts.length})` : ''}`}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}
+
+
+// FULL SCHEDULER MODAL — 2-step: AI Generate → Schedule
+// ═══════════════════════════════════════════════════════════════════
+function SchedulerModal({ open, onClose, accounts, onScheduled }) {
+  const { toast } = useToast()
+
+  // Step: 'generate' | 'schedule'
+  const [step, setStep] = useState('generate')
+  // AI sub-tab: 'generate' | 'history'
+  const [aiTab, setAiTab] = useState('generate')
+
+  // AI state
+  const [aiResult, setAiResult]     = useState(null)
+  const [generating, setGenerating] = useState(false)
+  // (history removed — no Supabase storage)
+
+  const { register: regAI, handleSubmit: handleAI, watch: watchAI, formState: { errors: aiErrors } } = useForm({
+    defaultValues: { platform: 'instagram', tone: 'professional', category: 'marketing' }
+  })
+  const { register: regSched, handleSubmit: handleSched, reset: resetSched, setValue: setSchedVal, formState: { errors: schedErrors } } = useForm()
+
+  const [saving, setSaving] = useState(false)
+  const [selectedAIAccounts, setSelectedAIAccounts] = useState([])
+
+  // Pre-fill schedule form from AI result
+  function useAIContent(content, formData) {
+    if (content.caption)  setSchedVal('caption',  content.caption)
+    if (content.hashtags?.length) setSchedVal('hashtags', content.hashtags.join(', '))
+    if (formData?.platform) setSchedVal('platform', formData.platform)
+    setStep('schedule')
+    toast('Content ready! Fill in the schedule details.', 'success')
+  }
+
+
+  // Reset when modal closes
+  function handleClose() {
+    setStep('generate')
+    setAiTab('generate')
+    setAiResult(null)
+    setSelectedAIAccounts([])
+    resetSched()
+    onClose()
+  }
+
+  // Generate AI content
+  async function onGenerate(data) {
+    setGenerating(true)
+    setAiResult(null)
+    try {
+      const res = await contentAPI.generate(data)
+      if (res.data?.content) {
+        setAiResult({ content: res.data.content, formData: data })
+        toast('Content generated! ✨', 'success')
+        // History saving disabled — no Supabase storage used
+      }
+    } catch (err) {
+      toast(err.response?.data?.error || 'Generation failed. Check Gemini quota.', 'error')
+    } finally {
+      setGenerating(false)
+    }
+  }
+
+  // Final schedule submit — posts to ALL selected accounts
+  async function onSchedule(data) {
+    if (selectedAIAccounts.length === 0) {
+      toast('Select at least one account', 'error')
+      return
+    }
+    setSaving(true)
+    try {
+      const payload = {
+        caption:    data.caption,
+        hashtags:   data.hashtags?.split(',').map(h => h.trim()).filter(Boolean) || [],
+        media_urls: data.media_url ? [data.media_url] : [],
+        scheduled_at: localToISO(data.scheduled_at),
+      }
+      const results = await Promise.all(
+        selectedAIAccounts.map(accountId => {
+          const acct = accounts.find(a => a.id === accountId)
+          return schedulerAPI.createPost({
+            ...payload,
+            social_account_id: accountId,
+            platform: acct?.platform || 'instagram',
+          })
+        })
+      )
+      results.forEach(res => { if (res.data?.data) onScheduled(res.data.data) })
+      toast(`${selectedAIAccounts.length} post(s) scheduled! 🗓️`, 'success')
+      handleClose()
+    } catch (err) {
+      toast(err.response?.data?.error || 'Failed to schedule', 'error')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (!open) return null
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      {/* Backdrop */}
+      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={handleClose} />
+
+      {/* Wide modal */}
+      <div className="relative z-10 w-full max-w-5xl max-h-[92vh] flex flex-col glass-card shadow-2xl border-white/10 overflow-hidden">
+
+        {/* Header */}
+        <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 shrink-0">
+          <div>
+            <h2 className="text-base font-bold text-white flex items-center gap-2">
+              {step === 'generate'
+                ? <><Sparkles className="w-5 h-5 text-brand-400" /> AI Content Generator + Scheduler</>
+                : <><Calendar className="w-5 h-5 text-brand-400" /> Schedule Your Post</>
+              }
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {step === 'generate'
+                ? 'Generate content with Gemini AI, then schedule it in one click'
+                : 'Pick your account, date and time to publish'
+              }
+            </p>
+          </div>
+          {/* Step indicator */}
+          <div className="flex items-center gap-2">
+            <div className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full transition-all
+              ${step === 'generate' ? 'bg-brand-500 text-white' : 'bg-white/5 text-slate-400'}`}>
+              <Sparkles className="w-3.5 h-3.5" /> 1. Generate
+            </div>
+            <ArrowRight className="w-3.5 h-3.5 text-slate-600" />
+            <div className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full transition-all
+              ${step === 'schedule' ? 'bg-brand-500 text-white' : 'bg-white/5 text-slate-400'}`}>
+              <Calendar className="w-3.5 h-3.5" /> 2. Schedule
+            </div>
+            <button onClick={handleClose} className="btn-icon text-slate-400 ml-2">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto">
+
+          {/* ── STEP 1: AI GENERATE ── */}
+          {step === 'generate' && (
+            <div className="p-6">
+              {/* No sub-tabs — History removed to save Supabase storage */}
+
+              {/* Generate sub-tab */}
+              {aiTab === 'generate' && (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  {/* Form */}
+                  <form onSubmit={handleAI(onGenerate)} className="space-y-4">
+                    <div>
+                      <label className="label">Topic *</label>
+                      <input {...regAI('topic', { required: 'Topic is required' })}
+                        className="input-field" placeholder="e.g. Summer sale on fitness gear" />
+                      {aiErrors.topic && <p className="text-xs text-red-400 mt-1">{aiErrors.topic.message}</p>}
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="label">Platform</label>
+                        <select {...regAI('platform')} className="select-field">
+                          {PLATFORMS.map(p => <option key={p} value={p} className="bg-dark-300 capitalize">{p}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="label">Category</label>
+                        <select {...regAI('category')} className="select-field">
+                          {CATEGORIES.map(c => <option key={c} value={c} className="bg-dark-300 capitalize">{c}</option>)}
+                        </select>
+                      </div>
+                    </div>
+                    <div>
+                      <label className="label">Target Audience</label>
+                      <input {...regAI('audience')} className="input-field" placeholder="e.g. Fitness enthusiasts aged 18-35" />
+                    </div>
+                    <div>
+                      <label className="label">Tone of Voice</label>
+                      <div className="flex flex-wrap gap-2">
+                        {TONES.map(t => {
+                          const current = watchAI('tone')
+                          return (
+                            <label key={t} className={`cursor-pointer px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all
+                              ${current === t ? 'bg-brand-500/30 border-brand-500/50 text-brand-300' : 'bg-white/5 border-white/10 text-slate-400 hover:border-white/20'}`}>
+                              <input type="radio" {...regAI('tone')} value={t} className="sr-only" />
+                              {t.charAt(0).toUpperCase() + t.slice(1)}
+                            </label>
+                          )
+                        })}
+                      </div>
+                    </div>
+                    <button type="submit" disabled={generating} className="btn-primary w-full justify-center py-3">
+                      {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                      {generating ? 'Generating with Gemini…' : 'Generate Content'}
+                    </button>
+                  </form>
+
+                  {/* Result panel */}
+                  <div className="space-y-3">
+                    {generating && (
+                      <div className="flex flex-col items-center justify-center py-16 gap-3">
+                        <Spinner size="lg" />
+                        <p className="text-slate-400 text-sm">Gemini is crafting your content…</p>
+                      </div>
+                    )}
+                    {!generating && !aiResult && (
+                      <div className="flex flex-col items-center justify-center py-16 text-center glass-card">
+                        <div className="w-14 h-14 rounded-2xl bg-brand-500/10 flex items-center justify-center mb-3">
+                          <Sparkles className="w-7 h-7 text-brand-400" />
+                        </div>
+                        <p className="text-slate-300 font-semibold">Ready to generate</p>
+                        <p className="text-slate-500 text-xs mt-1">Fill in the form and click Generate</p>
+                      </div>
+                    )}
+                    {!generating && aiResult && (
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between">
+                          <p className="text-sm font-semibold text-white">Generated Content</p>
+                          <div className="flex gap-2">
+                            <button type="button" onClick={handleAI(onGenerate)}
+                              className="btn-ghost text-xs flex items-center gap-1">
+                              <RefreshCw className="w-3.5 h-3.5" /> Regenerate
+                            </button>
+                            <button type="button"
+                              onClick={() => useAIContent(aiResult.content, aiResult.formData)}
+                              className="btn-primary text-xs px-3 py-2 flex items-center gap-1">
+                              Use This <ArrowRight className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                        <ContentBlock label="Caption"          content={aiResult.content.caption} />
+                        <ContentBlock label="Short Post"       content={aiResult.content.short_post} />
+                        <ContentBlock label="Long Post"        content={aiResult.content.long_post} />
+                        <ContentBlock label="Hashtags"         content={aiResult.content.hashtags} />
+                        <ContentBlock label="Call to Action"   content={aiResult.content.cta} />
+                        <ContentBlock label="Best Time"        content={aiResult.content.suggested_time} />
+                        <ContentBlock label="🎨 Image Prompt"  content={aiResult.content.image_prompt} mono />
+                        <button type="button"
+                          onClick={() => useAIContent(aiResult.content, aiResult.formData)}
+                          className="btn-primary w-full justify-center py-3">
+                          <Calendar className="w-4 h-4" /> Schedule This Post
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* History tab removed */}
+            </div>
+          )}
+
+          {/* ── STEP 2: SCHEDULE ── */}
+          {step === 'schedule' && (
+            <form onSubmit={handleSched(onSchedule)} className="p-6 max-w-2xl">
+              <div className="space-y-4">
+
+                {/* Multi-account selector */}
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <label className="label mb-0">Social Accounts *
+                      <span className="text-slate-500 font-normal ml-1 text-[10px]">(select one or more)</span>
+                    </label>
+                    <button type="button"
+                      onClick={() => setSelectedAIAccounts(accounts.map(a => a.id))}
+                      className="text-[11px] text-brand-400 hover:text-brand-300 transition-colors">
+                      Select All
+                    </button>
+                  </div>
+                  {accounts.length === 0 ? (
+                    <p className="text-xs text-slate-500 p-3 rounded-lg bg-white/5 border border-white/10">
+                      No connected accounts. Go to Settings → Connect with Facebook.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {accounts.map(a => {
+                        const isSelected = selectedAIAccounts.includes(a.id)
+                        const platformColor = a.platform === 'instagram'
+                          ? 'from-purple-500/20 to-pink-500/20 border-purple-500/30'
+                          : a.platform === 'facebook'
+                          ? 'from-blue-500/20 to-blue-600/20 border-blue-500/30'
+                          : 'from-sky-500/20 to-cyan-500/20 border-sky-500/30'
+                        return (
+                          <button key={a.id} type="button"
+                            onClick={() => setSelectedAIAccounts(prev =>
+                              prev.includes(a.id) ? prev.filter(x => x !== a.id) : [...prev, a.id]
+                            )}
+                            className={`w-full flex items-center gap-3 p-3 rounded-xl border transition-all text-left
+                              ${isSelected
+                                ? `bg-gradient-to-r ${platformColor} border-opacity-60`
+                                : 'bg-white/5 border-white/10 hover:border-white/20'
+                              }`}
+                          >
+                            <div className={`w-4 h-4 rounded-md border-2 flex items-center justify-center shrink-0 transition-all
+                              ${isSelected ? 'bg-brand-500 border-brand-500' : 'border-slate-600'}`}>
+                              {isSelected && (
+                                <svg className="w-2.5 h-2.5 text-white" fill="none" viewBox="0 0 10 8">
+                                  <path d="M1 4l3 3 5-6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                                </svg>
+                              )}
+                            </div>
+                            <PlatformBadge platform={a.platform} />
+                            <span className="text-sm text-slate-200 font-medium">
+                              {a.account_username || a.account_name}
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label className="label">Caption *</label>
+                  <textarea {...regSched('caption', { required: 'Caption is required' })}
+                    rows={5} className="textarea-field"
+                    placeholder="Your AI-generated caption will appear here…" />
+                  {schedErrors.caption && <p className="text-xs text-red-400 mt-1">{schedErrors.caption.message}</p>}
+                </div>
+
+                <div>
+                  <label className="label">Hashtags (comma separated)</label>
+                  <input {...regSched('hashtags')} className="input-field" placeholder="fitness, motivation, health" />
+                </div>
+
+                <div>
+                  <label className="label">Image URL
+                    <span className="text-yellow-400 text-[10px] font-normal ml-1">(required for Instagram)</span>
+                  </label>
+                  <input {...regSched('media_url')} className="input-field" placeholder="https://images.unsplash.com/photo-..." />
+                </div>
+
+                <div>
+                  <label className="label">Schedule At *</label>
+                  <input {...regSched('scheduled_at', { required: 'Date/time is required' })}
+                    type="datetime-local" className="input-field" />
+                  {schedErrors.scheduled_at && <p className="text-xs text-red-400 mt-1">{schedErrors.scheduled_at.message}</p>}
+                </div>
+
+                {selectedAIAccounts.length > 0 && (
+                  <div className="p-3 rounded-xl bg-brand-500/10 border border-brand-500/20 text-xs text-brand-300 flex items-center gap-2">
+                    <Calendar className="w-3.5 h-3.5 shrink-0" />
+                    Will post to <strong>{selectedAIAccounts.length}</strong> account{selectedAIAccounts.length > 1 ? 's' : ''} simultaneously
+                  </div>
+                )}
+
+                <div className="flex gap-3 pt-2">
+                  <button type="button" onClick={() => setStep('generate')} className="btn-secondary flex items-center gap-1.5">
+                    <ArrowLeft className="w-4 h-4" /> Back
+                  </button>
+                  <button type="submit" disabled={saving || selectedAIAccounts.length === 0} className="btn-primary flex-1 justify-center">
+                    {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Calendar className="w-4 h-4" />}
+                    {saving ? 'Scheduling…' : `Schedule${selectedAIAccounts.length > 1 ? ` (${selectedAIAccounts.length})` : ' Post'}`}
+                  </button>
+                </div>
+              </div>
+            </form>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// SCHEDULER PAGE
+// ═══════════════════════════════════════════════════════════════════
+export default function SchedulerPage() {
+  const { toast } = useToast()
+  const [posts, setPosts]       = useState([])
+  const [accounts, setAccounts] = useState([])
+  const [loading, setLoading]   = useState(true)
+  const [modalOpen, setModal]   = useState(false)   // AI Generate & Schedule
+  const [schedOnly, setSchedOnly] = useState(false) // Schedule Only
+  const [editPost, setEditPost] = useState(null)    // Post being rescheduled
+  const [filter, setFilter]     = useState('all')
+
+  const loadPosts = useCallback(async () => {
+    const [p, a] = await Promise.all([schedulerAPI.getPosts(), authAPI.getSocialAccounts()])
+    setPosts(p.data || [])
+    setAccounts(a.data || [])
+  }, [])
+
+  useEffect(() => {
+    setLoading(true)
+    loadPosts().finally(() => setLoading(false))
+  }, [loadPosts])
+
+  async function cancelPost(id) {
+    try {
+      await schedulerAPI.cancelPost(id)
+      setPosts(prev => prev.map(p => p.id === id ? { ...p, status: 'cancelled' } : p))
+      toast('Post cancelled', 'info')
+    } catch { toast('Failed to cancel', 'error') }
+  }
+
+  const filtered = filter === 'all' ? posts : posts.filter(p => p.status === filter)
+
+  return (
+    <div>
+      <div className="page-header flex items-start justify-between">
+        <div>
+          <h1 className="page-title flex items-center gap-2">
+            <Calendar className="w-6 h-6 text-brand-400" /> Content Scheduler
+          </h1>
+          <p className="page-subtitle">Generate AI content and schedule posts to Instagram, Facebook and LinkedIn.</p>
+        </div>
+        {/* Two action buttons */}
+        <div className="flex items-center gap-2">
+          <button onClick={() => setSchedOnly(true)}
+            className="btn-secondary flex items-center gap-1.5">
+            <Calendar className="w-4 h-4" /> Schedule Only
+          </button>
+          <button onClick={() => setModal(true)} className="btn-primary">
+            <Sparkles className="w-4 h-4" /> Generate &amp; Schedule
+          </button>
+        </div>
+      </div>
+
+      {/* Filter tabs */}
+      <div className="flex gap-2 mb-6 flex-wrap">
+        {['all', 'scheduled', 'posted', 'failed', 'cancelled'].map(f => (
+          <button key={f} onClick={() => setFilter(f)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize border transition-all
+              ${filter === f ? 'bg-brand-500/30 border-brand-500/50 text-brand-300' : 'bg-white/5 border-white/10 text-slate-400 hover:border-white/20'}`}>
+            {f}
+          </button>
+        ))}
+      </div>
+
+      {/* Posts table */}
+      {loading ? (
+        <div className="flex justify-center py-16"><Spinner size="lg" /></div>
+      ) : filtered.length === 0 ? (
+        <EmptyState
+          icon={Calendar}
+          title="No posts yet"
+          description="Generate AI content and schedule your first post."
+          action={
+            <button onClick={() => setModal(true)} className="btn-primary">
+              <Sparkles className="w-4 h-4" /> Generate & Schedule
+            </button>
+          }
+        />
+      ) : (
+        <div className="table-container">
+          <table className="w-full">
+            <thead className="border-b border-white/5">
+              <tr>
+                {['Platform', 'Caption', 'Scheduled At', 'Status', 'Actions'].map(h => (
+                  <th key={h} className="table-header">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map(post => (
+                <tr key={post.id} className="table-row">
+                  <td className="table-cell"><PlatformBadge platform={post.platform} /></td>
+                  <td className="table-cell max-w-xs">
+                    <p className="truncate text-slate-300">{post.caption}</p>
+                    {post.hashtags?.length > 0 && (
+                      <p className="text-xs text-slate-500 truncate mt-0.5">
+                        {post.hashtags.slice(0, 3).map(h => `#${h}`).join(' ')}
+                        {post.hashtags.length > 3 && ` +${post.hashtags.length - 3}`}
+                      </p>
+                    )}
+                  </td>
+                  <td className="table-cell">
+                    <div className="flex items-center gap-1.5 text-slate-300">
+                      <Clock className="w-3.5 h-3.5 text-slate-500" />
+                      {format(new Date(post.scheduled_at), 'MMM d, h:mm a')}
+                    </div>
+                  </td>
+                  <td className="table-cell"><StatusBadge status={post.status} /></td>
+                  <td className="table-cell">
+                    <div className="flex items-center gap-1">
+                      {/* Edit time — available for scheduled AND cancelled */}
+                      {['scheduled', 'cancelled'].includes(post.status) && (
+                        <button
+                          onClick={() => setEditPost(post)}
+                          className="btn-icon text-brand-400 hover:text-brand-300 hover:bg-brand-500/10"
+                          title="Edit / Reschedule"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                      )}
+                      {/* Cancel — only for scheduled */}
+                      {post.status === 'scheduled' && (
+                        <button
+                          onClick={() => cancelPost(post.id)}
+                          className="btn-icon text-red-400 hover:text-red-300 hover:bg-red-500/10"
+                          title="Cancel post"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Wide AI + Schedule Modal */}
+      <SchedulerModal
+        open={modalOpen}
+        onClose={() => setModal(false)}
+        accounts={accounts}
+        onScheduled={post => setPosts(prev => [post, ...prev])}
+      />
+
+      {/* Schedule Only Modal */}
+      <ScheduleOnlyModal
+        open={schedOnly}
+        onClose={() => setSchedOnly(false)}
+        accounts={accounts}
+        onScheduled={post => setPosts(prev => [post, ...prev])}
+      />
+
+      {/* Edit Time Modal */}
+      <EditTimeModal
+        post={editPost}
+        onClose={() => setEditPost(null)}
+        onUpdated={() => {
+          loadPosts()      // re-fetch from server — always correct
+          setEditPost(null)
+        }}
+      />
+    </div>
+  )
+}

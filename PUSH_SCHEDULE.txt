@@ -1,0 +1,177 @@
+PostPilot - 15 Day GitHub Push Roadmap
+Date: 2026-04-20
+
+GOAL
+- Push real progress daily for 10 to 15 days.
+- Keep repository clean and production-safe.
+- Move from initial cleanup to final deployment in a realistic order.
+
+NEVER PUSH THESE
+- .env
+- backend/.env
+- frontend/.env
+- database/.env
+- api.txt
+- frontend/node_env/
+- frontend/node_modules/
+- frontend/dist/
+- .venv/
+- __pycache__/
+- *.pyc
+- *.log
+
+ONE TIME PREP (DO THIS BEFORE DAY 1 PUSH)
+1) Remove tracked local/private files from git index:
+   git rm --cached api.txt
+   git rm -r --cached frontend/node_env
+2) Confirm .env examples contain placeholders only:
+   backend/.env.example
+   frontend/.env.example
+3) Verify before every commit:
+   git status
+
+DAY 1 - REPO HYGIENE + BASELINE
+Push:
+- .gitignore
+- README.md
+- backend/.env.example
+- frontend/.env.example
+- backend/database/schema.sql
+Commit idea:
+- chore: clean repo and add safe environment templates
+
+DAY 2 - BACKEND FOUNDATION
+Push:
+- backend/app.py
+- backend/config.py
+- backend/requirements.txt
+- backend/services/supabase_service.py
+- backend/utils/validators.py
+Commit idea:
+Added backend foundation files
+
+DAY 3 - AUTH + PROFILE APIs
+Push:
+- backend/routes/auth.py
+- backend/utils/auth_utils.py
+Commit idea:
+- feat: add authentication and profile management routes
+
+DAY 4 - AI CONTENT GENERATION APIS
+Push:
+- backend/services/gemini_service.py
+- backend/routes/content.py
+Commit idea:
+- feat: add gemini content generation and history endpoints
+
+DAY 5 - SCHEDULER APIs
+Push:
+- backend/routes/scheduler.py
+- backend/services/scheduler_service.py
+- backend/services/instagram_service.py
+- backend/services/facebook_service.py
+- backend/services/linkedin_service.py
+Commit idea:
+- feat: add scheduling and auto-publish services
+
+DAY 6 - AUTOMATION + DM WORKFLOW
+Push:
+- backend/routes/automation.py
+Commit idea:
+- feat: add automation rules and dm reply workflow
+
+DAY 7 - ANALYTICS + NOTIFICATIONS + ADMIN APIS
+Push:
+- backend/routes/analytics.py
+- backend/routes/notifications.py
+- backend/routes/admin.py
+Commit idea:
+- feat: add analytics, notifications, and admin endpoints
+
+DAY 8 - META OAUTH + WEBHOOK INTEGRATION
+Push:
+- backend/routes/meta_oauth.py
+- backend/services/meta_oauth_service.py
+- backend/routes/webhooks.py
+Commit idea:
+- feat: add meta oauth flow and webhook handlers
+
+DAY 9 - FRONTEND FOUNDATION
+Push:
+- frontend/package.json
+- frontend/package-lock.json
+- frontend/vite.config.js
+- frontend/tailwind.config.js
+- frontend/postcss.config.js
+- frontend/index.html
+- frontend/src/main.jsx
+- frontend/src/App.jsx
+- frontend/src/index.css
+Commit idea:
+- feat: initialize react frontend and build tooling
+
+DAY 10 - FRONTEND CORE LAYOUT + AUTH UX
+Push:
+- frontend/src/components/Layout.jsx
+- frontend/src/components/Sidebar.jsx
+- frontend/src/components/TopBar.jsx
+- frontend/src/components/UIComponents.jsx
+- frontend/src/context/AuthContext.jsx
+- frontend/src/context/NotificationContext.jsx
+- frontend/src/pages/LoginPage.jsx
+- frontend/src/pages/DashboardPage.jsx
+Commit idea:
+- feat: add app shell, auth context, and dashboard ui
+
+DAY 11 - CONTENT + SCHEDULER + AUTOMATION PAGES
+Push:
+- frontend/src/pages/ContentPage.jsx
+- frontend/src/pages/SchedulerPage.jsx
+- frontend/src/pages/AutomationPage.jsx
+- frontend/src/services/api.js
+Commit idea:
+- feat: connect content scheduling and automation pages to api
+
+DAY 12 - INBOX + ANALYTICS + NOTIFICATIONS PAGES
+Push:
+- frontend/src/pages/InboxPage.jsx
+- frontend/src/pages/AnalyticsPage.jsx
+- frontend/src/pages/NotificationsPage.jsx
+Commit idea:
+- feat: add inbox analytics and notifications interfaces
+
+DAY 13 - SETTINGS + ADMIN UX
+Push:
+- frontend/src/pages/SettingsPage.jsx
+- frontend/src/pages/AdminPage.jsx
+Commit idea:
+- feat: add settings and admin management pages
+
+DAY 14 - DEPLOYMENT CONFIG + DOCUMENTATION FINALIZATION
+Push:
+- render.yaml
+- vercel.json
+- README.md (deployment and setup improvements)
+Commit idea:
+- chore: add deployment configs for render and vercel
+
+DAY 15 - PRODUCTION READINESS + RELEASE TAG
+Push:
+- Final bug fixes from staging test
+- Security and config cleanup updates
+- Optional release note file (if created)
+Commit idea:
+- release: v1.0 production readiness and deployment
+
+OPTIONAL LATER (ONLY IF NEEDED)
+- app.py
+- templates/index.html
+- services/ai_generator.py
+- database/db.py
+
+DAILY CHECKLIST BEFORE PUSH
+1) git status
+2) Confirm no secret/local files are staged
+3) Stage only day-specific files
+4) Commit with meaningful message
+5) Push and verify GitHub diff

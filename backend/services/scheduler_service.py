@@ -1,0 +1,139 @@
+# ===================================================================
+# services/scheduler_service.py — APScheduler Integration (Phase 6)
+# ===================================================================
+from apscheduler.schedulers.background import BackgroundScheduler
+from apscheduler.triggers.interval import IntervalTrigger
+from datetime import datetime, timezone
+import logging
+
+logger = logging.getLogger(__name__)
+scheduler = BackgroundScheduler()
+
+
+def check_and_publish_scheduled_posts():
+    """
+    Runs every minute. Finds all posts with status='scheduled'
+    whose scheduled_at <= now, and publishes them.
+    """
+    from services.supabase_service import supabase
+    from services.instagram_service import publish_instagram_post
+    from services.facebook_service import publish_facebook_post
+    from services.linkedin_service import publish_linkedin_post
+
+    now = datetime.now(timezone.utc).isoformat()
+
+    # Fetch due posts
+    result = supabase.table("scheduled_posts") \
+        .select("*, social_accounts(access_token, account_id, page_id, platform)") \
+        .eq("status", "scheduled") \
+        .lte("scheduled_at", now) \
+        .execute()
+
+    posts = result.data or []
+    logger.info(f"[Scheduler] Checking posts: {len(posts)} due")
+
+    for post in posts:
+        post_id = post["id"]
+        platform = post["platform"]
+        caption = post["caption"]
+        hashtags = post.get("hashtags") or []
+        media_urls = post.get("media_urls") or []
+        social_account = post.get("social_accounts", {})
+        access_token = social_account.get("access_token")
+        account_id = social_account.get("account_id")
+        page_id = social_account.get("page_id")
+        user_id = post["user_id"]
+
+        # Combine caption + hashtags
+        full_caption = caption
+        if hashtags:
+            full_caption += "\n\n" + " ".join([f"#{h.lstrip('#')}" for h in hashtags])
+
+        image_url = media_urls[0] if media_urls else None
+
+        # Mark as posting (lock)
+        supabase.table("scheduled_posts").update({"status": "posting"}).eq("id", post_id).execute()
+
+        try:
+            if platform == "instagram":
+                result = publish_instagram_post(account_id, access_token, full_caption, image_url)
+            elif platform == "facebook":
+                result = publish_facebook_post(page_id or account_id, access_token, full_caption, image_url=image_url)
+            elif platform == "linkedin":
+                result = publish_linkedin_post(f"urn:li:person:{account_id}", access_token, full_caption, image_url)
+            else:
+                result = {"success": False, "error": "Unknown platform"}
+
+            if result["success"]:
+                supabase.table("scheduled_posts").update({
+                    "status": "posted",
+                    "posted_at": datetime.now(timezone.utc).isoformat(),
+                    "platform_post_id": result.get("post_id")
+                }).eq("id", post_id).execute()
+
+                # Notify user
+                _send_notification(user_id, "post_success",
+                    "Post Published! 🎉",
+                    f"Your {platform} post has been successfully published.",
+                    post_id, "post")
+            else:
+                _handle_failure(post, result["error"], supabase, user_id)
+
+        except Exception as e:
+            _handle_failure(post, str(e), supabase, user_id)
+
+
+def _handle_failure(post: dict, error: str, supabase, user_id: str):
+    """Handles post failure — retries up to 3 times."""
+    post_id = post["id"]
+    retry_count = post.get("retry_count", 0)
+
+    if retry_count < 3:
+        supabase.table("scheduled_posts").update({
+            "status": "scheduled",
+            "retry_count": retry_count + 1,
+            "error_message": error
+        }).eq("id", post_id).execute()
+        logger.warning(f"[Scheduler] Post {post_id} failed, retrying ({retry_count+1}/3): {error}")
+    else:
+        supabase.table("scheduled_posts").update({
+            "status": "failed",
+            "error_message": error
+        }).eq("id", post_id).execute()
+
+        _send_notification(user_id, "post_failed",
+            "Post Failed ❌",
+            f"Your scheduled post (ID: {post_id[:8]}) failed after 3 attempts: {error}",
+            post_id, "post")
+
+
+def _send_notification(user_id: str, ntype: str, title: str, message: str, related_id: str, related_type: str):
+    """Inserts an in-app notification."""
+    try:
+        from services.supabase_service import supabase
+        supabase.table("notifications").insert({
+            "user_id": user_id,
+            "type": ntype,
+            "title": title,
+            "message": message,
+            "related_id": related_id,
+            "related_type": related_type
+        }).execute()
+    except Exception as e:
+        logger.error(f"[Notification] Failed to send: {e}")
+
+
+def init_scheduler(app):
+    """Initializes and starts the APScheduler with Flask app context."""
+    if not scheduler.running:
+        scheduler.add_job(
+            func=check_and_publish_scheduled_posts,
+            trigger=IntervalTrigger(seconds=60),  # Every 60 seconds
+            id="post_publisher",
+            name="Publish Scheduled Posts",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True
+        )
+        scheduler.start()
+        logger.info("[Scheduler] APScheduler started — checking every 60s")
