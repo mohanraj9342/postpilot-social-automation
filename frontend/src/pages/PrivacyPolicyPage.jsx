@@ -63,11 +63,20 @@ export default function PrivacyPolicyPage() {
             <li><strong>Supabase:</strong> For authentication and data storage.</li>
           </ul>
 
-          <h2 style={{ color: '#f1f5f9', fontSize: '1.3rem', marginTop: '2rem' }}>6. Data Deletion</h2>
+          <h2 id="data-deletion" style={{ color: '#f1f5f9', fontSize: '1.3rem', marginTop: '2rem' }}>6. Data Deletion</h2>
           <p>
             You can disconnect your social media accounts at any time from the Settings page.
-            When you disconnect an account, we delete the associated access tokens from our database.
-            To request complete account deletion, please contact us at the email below.
+            When you disconnect an account, we immediately delete all associated access tokens
+            from our database. To request complete deletion of your PostPilot account and all
+            associated data, please email us at{' '}
+            <strong style={{ color: '#818cf8' }}>cgsenergyservices@gmail.com</strong>{' '}
+            with the subject "Data Deletion Request". We will process your request within 30 days.
+          </p>
+          <p style={{ marginTop: '0.5rem' }}>
+            You may also revoke PostPilot's access to your Facebook/Instagram data directly through
+            your{' '}
+            <a href="https://www.facebook.com/settings?tab=applications" target="_blank" rel="noreferrer"
+              style={{ color: '#818cf8' }}>Facebook Settings → Apps and Websites</a>.
           </p>
 
           <h2 style={{ color: '#f1f5f9', fontSize: '1.3rem', marginTop: '2rem' }}>7. Your Rights</h2>
