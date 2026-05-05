@@ -16,11 +16,10 @@ api.interceptors.request.use(config => {
 api.interceptors.response.use(
   res => res,
   err => {
-    if (err.response?.status === 401) {
-      // Only remove the backend token — Supabase session stays intact
-      // The AuthContext will handle actual logout/redirect if session expires
-      localStorage.removeItem('sb-access-token')
-    }
+    // We intentionally DO NOT remove the token here anymore.
+    // Supabase's onAuthStateChange is the sole source of truth for the token.
+    // If the backend returns 401 (e.g. JWT secret mismatch), wiping the token
+    // here causes all subsequent requests to fail with "Missing Header".
     return Promise.reject(err)
   }
 )
