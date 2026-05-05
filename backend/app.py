@@ -29,10 +29,11 @@ def create_app():
 
     # ── CORS ──────────────────────────────────────────────────────
     CORS(app, resources={
-        r"/api/*": {
+        r"/api/.*": {
             "origins": [Config.FRONTEND_URL, "http://localhost:5173"],
             "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-            "allow_headers": ["Content-Type", "Authorization"]
+            "allow_headers": ["Content-Type", "Authorization"],
+            "supports_credentials": True
         }
     })
 
