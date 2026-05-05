@@ -29,7 +29,7 @@ def require_auth(f):
                 payload = jwt.decode(
                     token,
                     Config.SUPABASE_JWT_SECRET,
-                    algorithms=["HS256"],
+                    algorithms=["HS256", "ES256", "RS256"],
                     audience="authenticated"
                 )
             else:
@@ -38,7 +38,7 @@ def require_auth(f):
                 payload = jwt.decode(
                     token,
                     options={"verify_signature": False},
-                    algorithms=["HS256"]
+                    algorithms=["HS256", "ES256", "RS256"]
                 )
 
             request.user_id = payload.get("sub")
@@ -90,12 +90,12 @@ def require_admin(f):
                 payload = jwt.decode(
                     token,
                     Config.SUPABASE_JWT_SECRET,
-                    algorithms=["HS256"],
+                    algorithms=["HS256", "ES256", "RS256"],
                     audience="authenticated"
                 )
             else:
                 logger.warning("⚠️  SUPABASE_JWT_SECRET not set — admin user JWT NOT verified!")
-                payload = jwt.decode(token, options={"verify_signature": False}, algorithms=["HS256"])
+                payload = jwt.decode(token, options={"verify_signature": False}, algorithms=["HS256", "ES256", "RS256"])
 
             user_id = payload.get("sub")
             if not user_id:
