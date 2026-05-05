@@ -50,13 +50,25 @@ export function AuthProvider({ children }) {
     return { data, error }
   }
 
+  async function resetPassword(email) {
+    const { data, error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/reset-password`,
+    })
+    return { data, error }
+  }
+
+  async function updatePassword(newPassword) {
+    const { data, error } = await supabase.auth.updateUser({ password: newPassword })
+    return { data, error }
+  }
+
   async function signOut() {
     await supabase.auth.signOut()
     setUser(null); setProfile(null); setToken(null)
   }
 
   return (
-    <AuthContext.Provider value={{ user, profile, token, loading, signIn, signUp, signOut, supabase, fetchProfile }}>
+    <AuthContext.Provider value={{ user, profile, token, loading, signIn, signUp, signOut, resetPassword, updatePassword, supabase, fetchProfile }}>
       {children}
     </AuthContext.Provider>
   )

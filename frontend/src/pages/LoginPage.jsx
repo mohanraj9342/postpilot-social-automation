@@ -6,7 +6,7 @@ import { useToast } from '../context/NotificationContext'
 import { Bot, Eye, EyeOff, Loader2 } from 'lucide-react'
 
 export default function LoginPage() {
-  const { signIn, signUp, user, loading: authLoading } = useAuth()
+  const { signIn, signUp, resetPassword, user, loading: authLoading } = useAuth()
   const { toast }          = useToast()
   const navigate           = useNavigate()
   const [mode, setMode]     = useState('login')
@@ -29,10 +29,15 @@ export default function LoginPage() {
         if (error) throw error
         toast('Welcome back! 🎉', 'success')
         // Navigation happens via the useEffect above when user state updates
-      } else {
+      } else if (mode === 'signup') {
         const { error } = await signUp(data.email, data.password, data.fullName)
         if (error) throw error
         toast('Account created! Check your email to confirm.', 'success')
+        setMode('login')
+      } else if (mode === 'forgot') {
+        const { error } = await resetPassword(data.email)
+        if (error) throw error
+        toast('Password reset link sent to your email!', 'success')
         setMode('login')
       }
     } catch (err) {
@@ -63,18 +68,27 @@ export default function LoginPage() {
         {/* Card */}
         <div className="glass-card border-white/10 shadow-2xl">
           {/* Tabs */}
-          <div className="flex bg-white/5 rounded-xl p-1 mb-6">
-            {['login', 'signup'].map(m => (
-              <button
-                key={m}
-                onClick={() => setMode(m)}
-                className={`flex-1 py-2 rounded-lg text-sm font-semibold transition-all duration-200 capitalize
-                  ${mode === m ? 'bg-brand-500 text-white shadow-lg' : 'text-slate-400 hover:text-slate-200'}`}
-              >
-                {m === 'login' ? 'Sign In' : 'Sign Up'}
-              </button>
-            ))}
-          </div>
+          {mode !== 'forgot' && (
+            <div className="flex bg-white/5 rounded-xl p-1 mb-6">
+              {['login', 'signup'].map(m => (
+                <button
+                  key={m}
+                  onClick={() => setMode(m)}
+                  className={`flex-1 py-2 rounded-lg text-sm font-semibold transition-all duration-200 capitalize
+                    ${mode === m ? 'bg-brand-500 text-white shadow-lg' : 'text-slate-400 hover:text-slate-200'}`}
+                >
+                  {m === 'login' ? 'Sign In' : 'Sign Up'}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {mode === 'forgot' && (
+            <div className="text-center mb-6">
+              <h2 className="text-xl font-bold text-white mb-2">Reset Password</h2>
+              <p className="text-sm text-slate-400">Enter your email and we'll send you a link to reset your password.</p>
+            </div>
+          )}
 
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             {mode === 'signup' && (
@@ -103,27 +117,51 @@ export default function LoginPage() {
               {errors.email && <p className="text-xs text-red-400 mt-1">{errors.email.message}</p>}
             </div>
 
-            <div>
-              <label className="label">Password</label>
-              <div className="relative">
-                <input
-                  {...register('password', { required: 'Password is required', minLength: { value: 6, message: 'Min 6 characters' } })}
-                  type={showPwd ? 'text' : 'password'}
-                  className="input-field pr-10"
-                  placeholder="••••••••"
-                />
-                <button type="button" onClick={() => setShowPwd(v => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300">
-                  {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
+            {mode !== 'forgot' && (
+              <div>
+                <label className="label">Password</label>
+                <div className="relative">
+                  <input
+                    {...register('password', { required: 'Password is required', minLength: { value: 6, message: 'Min 6 characters' } })}
+                    type={showPwd ? 'text' : 'password'}
+                    className="input-field pr-10"
+                    placeholder="••••••••"
+                  />
+                  <button type="button" onClick={() => setShowPwd(v => !v)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300">
+                    {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                {errors.password && <p className="text-xs text-red-400 mt-1">{errors.password.message}</p>}
+                
+                {mode === 'login' && (
+                  <div className="flex justify-end mt-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setMode('forgot')}
+                      className="text-xs text-brand-400 hover:text-brand-300 transition-colors"
+                    >
+                      Forgot Password?
+                    </button>
+                  </div>
+                )}
               </div>
-              {errors.password && <p className="text-xs text-red-400 mt-1">{errors.password.message}</p>}
-            </div>
+            )}
 
             <button type="submit" disabled={loading} className="btn-primary w-full justify-center py-3 mt-2">
               {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-              {mode === 'login' ? 'Sign In' : 'Create Account'}
+              {mode === 'login' ? 'Sign In' : mode === 'signup' ? 'Create Account' : 'Send Reset Link'}
             </button>
+
+            {mode === 'forgot' && (
+              <button
+                type="button"
+                onClick={() => setMode('login')}
+                className="w-full text-center text-xs text-slate-400 mt-4 hover:text-white transition-colors"
+              >
+                Back to Sign In
+              </button>
+            )}
           </form>
 
           {/* Platform pills */}
