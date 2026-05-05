@@ -28,14 +28,12 @@ def create_app():
     app.config.from_object(Config)
 
     # ── CORS ──────────────────────────────────────────────────────
-    CORS(app, resources={
-        r"/api/.*": {
-            "origins": [Config.FRONTEND_URL, "http://localhost:5173"],
-            "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-            "allow_headers": ["Content-Type", "Authorization"],
-            "supports_credentials": True
-        }
-    })
+    CORS(app,
+         origins=["https://postpilot-social-automation-fawn.vercel.app", "http://localhost:5173"],
+         methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+         allow_headers=["Content-Type", "Authorization"],
+         supports_credentials=True
+    )
 
     # ── Rate Limiter ───────────────────────────────────────────────
     limiter = Limiter(
