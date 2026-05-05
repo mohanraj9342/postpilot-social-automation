@@ -182,11 +182,16 @@ export default function SettingsPage() {
         // Full page redirect to Facebook OAuth
         window.location.href = oauthUrl
       } else {
-        toast('Failed to get OAuth URL', 'error')
+        toast('Failed to get OAuth URL — no URL returned from server', 'error')
         setConnecting(false)
       }
     } catch (err) {
-      toast(err.response?.data?.error || 'Connection failed', 'error')
+      // Surface the exact backend error (incl. 503 "not configured" message)
+      const msg = err.response?.data?.error
+        || (err.response?.status === 503 ? 'Meta OAuth is not configured on the server. Check Render env vars.' : null)
+        || err.message
+        || 'Connection failed'
+      toast(msg, 'error')
       setConnecting(false)
     }
   }

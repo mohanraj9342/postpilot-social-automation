@@ -7,6 +7,7 @@ import secrets
 import jwt
 import time
 from datetime import datetime, timedelta
+from urllib.parse import urlencode
 from config import Config
 from services.supabase_service import supabase
 
@@ -51,7 +52,17 @@ def decode_state_token(token: str) -> dict | None:
 # ── Build OAuth URL ───────────────────────────────────────────────
 
 def build_oauth_url(user_id: str) -> str:
-    """Build the Facebook OAuth authorization URL."""
+    """Build the Facebook OAuth authorization URL.
+    
+    Uses urllib.parse.urlencode() to properly percent-encode all parameters,
+    especially redirect_uri (contains '://', '/', '?') and the JWT state token.
+    Without encoding, Facebook rejects the authorization request immediately.
+    """
+    if not Config.META_APP_ID or not Config.META_APP_SECRET:
+        raise RuntimeError(
+            "META_APP_ID and META_APP_SECRET must be set in environment variables. "
+            "Please configure them in your Render dashboard."
+        )
     state = create_state_token(user_id)
     params = {
         "client_id":     Config.META_APP_ID,
@@ -60,8 +71,8 @@ def build_oauth_url(user_id: str) -> str:
         "response_type": "code",
         "state":         state,
     }
-    query = "&".join(f"{k}={v}" for k, v in params.items())
-    return f"{OAUTH_BASE}?{query}"
+    # urlencode() properly percent-encodes redirect_uri, scope, and JWT state
+    return f"{OAUTH_BASE}?{urlencode(params)}"
 
 
 # ── Token exchange ────────────────────────────────────────────────

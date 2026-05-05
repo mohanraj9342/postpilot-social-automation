@@ -28,8 +28,16 @@ def meta_login():
     """
     Returns the Facebook OAuth URL for the current user.
     Frontend should redirect the browser to this URL.
+    Returns 503 if META_APP_ID / META_APP_SECRET are not configured.
     """
-    url = build_oauth_url(request.user_id)
+    try:
+        url = build_oauth_url(request.user_id)
+    except RuntimeError as e:
+        logger.error(f"Meta OAuth not configured: {e}")
+        return jsonify({
+            "error": "Meta OAuth is not configured on this server. "
+                     "Please set META_APP_ID and META_APP_SECRET in the Render environment variables."
+        }), 503
     return jsonify({"oauth_url": url}), 200
 
 
