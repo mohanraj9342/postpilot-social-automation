@@ -28,8 +28,19 @@ def create_app():
     app.config.from_object(Config)
 
     # ── CORS ──────────────────────────────────────────────────────
+    # Build allowed origins list — always include the hardcoded Vercel URL
+    # so CORS works even if FRONTEND_URL env var is not set on Render.
+    _allowed_origins = [
+        "https://postpilot-social-automation-fawn.vercel.app",  # Production (Vercel)
+        Config.FRONTEND_URL,                                     # From env var (overridable)
+        "http://localhost:5173",                                 # Local dev (Vite default)
+        "http://localhost:5174",                                 # Local dev (alternate port)
+    ]
+    # Remove None/empty values (in case FRONTEND_URL is not set)
+    _allowed_origins = list(filter(None, set(_allowed_origins)))
+
     CORS(app,
-         origins=[Config.FRONTEND_URL, "http://localhost:5173"],
+         origins=_allowed_origins,
          methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
          allow_headers=["Content-Type", "Authorization"],
          supports_credentials=True
