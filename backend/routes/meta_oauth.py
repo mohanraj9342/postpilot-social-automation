@@ -175,3 +175,45 @@ def check_token_status(account_id):
     except Exception as e:
         logger.error(f"GET /token-status error: {e}")
         return jsonify({"error": "Failed to check token status"}), 500
+
+
+# ===================================================================
+# POST /api/meta/data-deletion
+# Meta calls this when a user removes the app from their Facebook account.
+# Deletes all stored tokens for that user from our database.
+# ===================================================================
+import hashlib, hmac as _hmac, base64, json as _json
+
+@meta_oauth_bp.route("/data-deletion", methods=["GET", "POST"])
+def meta_data_deletion():
+    if request.method == "GET":
+        return jsonify({"status": "ok", "message": "Data deletion endpoint active."}), 200
+    try:
+        signed_request = request.form.get("signed_request") or \
+                         (request.get_json(silent=True) or {}).get("signed_request")
+        if not signed_request:
+            return jsonify({"error": "Missing signed_request"}), 400
+
+        encoded_sig, payload = signed_request.split(".", 1)
+        secret = Config.META_APP_SECRET.encode("utf-8")
+        sig = base64.urlsafe_b64decode(encoded_sig + "==")
+        expected_sig = _hmac.new(secret, payload.encode("utf-8"), hashlib.sha256).digest()
+        if not _hmac.compare_digest(sig, expected_sig):
+            return jsonify({"error": "Invalid signature"}), 403
+
+        data = _json.loads(base64.urlsafe_b64decode(payload + "==").decode("utf-8"))
+        facebook_user_id = data.get("user_id")
+        if facebook_user_id:
+            supabase.table("social_accounts").delete().eq(
+                "provider_user_id", facebook_user_id
+            ).execute()
+            logger.info(f"Data deletion: removed tokens for FB user {facebook_user_id}")
+
+        frontend_url = getattr(Config, "FRONTEND_URL", "https://postpilot-social-automation-fawn.vercel.app")
+        return jsonify({
+            "url": f"{frontend_url}/privacy",
+            "confirmation_code": facebook_user_id or "processed"
+        }), 200
+    except Exception as e:
+        logger.error(f"Data deletion error: {e}")
+        return jsonify({"error": "Internal server error"}), 500
