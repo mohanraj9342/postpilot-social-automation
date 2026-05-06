@@ -15,6 +15,7 @@ import NotificationsPage from './pages/NotificationsPage'
 import SettingsPage  from './pages/SettingsPage'
 import AdminPage     from './pages/AdminPage'
 import PrivacyPolicyPage from './pages/PrivacyPolicyPage'
+import TermsOfServicePage from './pages/TermsOfServicePage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
 
 // Protected route wrapper
@@ -33,6 +34,7 @@ export default function App() {
             {/* Public */}
             <Route path="/login" element={<LoginPage />} />
             <Route path="/privacy" element={<PrivacyPolicyPage />} />
+            <Route path="/terms" element={<TermsOfServicePage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
 
             {/* Protected — all wrapped in sidebar layout */}
