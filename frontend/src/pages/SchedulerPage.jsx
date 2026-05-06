@@ -105,7 +105,7 @@ function EditTimeModal({ post, onClose, onUpdated }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/70" onClick={onClose} />
-      <div className="relative z-10 w-full max-w-sm glass-card shadow-2xl border-brand-500/30">
+      <div className="relative z-10 w-full max-w-sm bg-dark-50 rounded-2xl border border-white/10 shadow-2xl border-brand-500/30 p-6">
         <div className="flex items-center justify-between mb-4">
           <div>
             <h2 className="text-base font-bold text-white flex items-center gap-2">
@@ -229,7 +229,7 @@ function ScheduleOnlyModal({ open, onClose, accounts, onScheduled }) {
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/70" onClick={handleClose} />
       <div
-        className="relative z-10 w-full max-w-lg glass-card shadow-2xl border-white/10 max-h-[90vh] overflow-y-auto"
+        className="relative z-10 w-full max-w-lg bg-dark-50 rounded-2xl border border-white/10 shadow-2xl max-h-[90vh] overflow-y-auto p-6"
         style={{ overscrollBehavior: 'contain', willChange: 'scroll-position' }}
       >
 
@@ -497,7 +497,7 @@ function SchedulerModal({ open, onClose, accounts, onScheduled }) {
       <div className="absolute inset-0 bg-black/70" onClick={handleClose} />
 
       {/* Wide modal */}
-      <div className="relative z-10 w-full max-w-5xl max-h-[92vh] flex flex-col glass-card shadow-2xl border-white/10 overflow-hidden">
+      <div className="relative z-10 w-full max-w-5xl max-h-[92vh] flex flex-col bg-dark-50 rounded-2xl border border-white/10 shadow-2xl overflow-hidden">
 
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 shrink-0">
