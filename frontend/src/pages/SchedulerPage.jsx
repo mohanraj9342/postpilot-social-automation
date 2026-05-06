@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { useForm } from 'react-hook-form'
 import { schedulerAPI, authAPI, contentAPI } from '../services/api'
 import { useToast } from '../context/NotificationContext'
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock'
 import {
   Calendar, Plus, Trash2, Clock, Loader2, Sparkles,
   Copy, RefreshCw, Save, ArrowDown, ChevronDown, ChevronUp,
@@ -68,6 +69,9 @@ function EditTimeModal({ post, onClose, onUpdated }) {
   const [saving, setSaving] = useState(false)
   const { register, handleSubmit, reset, formState: { errors } } = useForm()
 
+  // Lock body scroll while this modal is open
+  useBodyScrollLock(!!post)
+
   // Re-populate form whenever the selected post changes
   useEffect(() => {
     if (post) reset({ scheduled_at: toLocalDT(post.scheduled_at) })
@@ -100,7 +104,7 @@ function EditTimeModal({ post, onClose, onUpdated }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-black/70" onClick={onClose} />
       <div className="relative z-10 w-full max-w-sm glass-card shadow-2xl border-brand-500/30">
         <div className="flex items-center justify-between mb-4">
           <div>
@@ -158,6 +162,9 @@ function ScheduleOnlyModal({ open, onClose, accounts, onScheduled }) {
   const [saving, setSaving] = useState(false)
   const [selectedAccounts, setSelectedAccounts] = useState([])
   const { register, handleSubmit, reset, formState: { errors } } = useForm()
+
+  // Lock body scroll while this modal is open
+  useBodyScrollLock(open)
 
   function handleClose() { reset(); setSelectedAccounts([]); onClose() }
 
@@ -220,8 +227,11 @@ function ScheduleOnlyModal({ open, onClose, accounts, onScheduled }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={handleClose} />
-      <div className="relative z-10 w-full max-w-lg glass-card shadow-2xl border-white/10 max-h-[90vh] overflow-y-auto">
+      <div className="absolute inset-0 bg-black/70" onClick={handleClose} />
+      <div
+        className="relative z-10 w-full max-w-lg glass-card shadow-2xl border-white/10 max-h-[90vh] overflow-y-auto"
+        style={{ overscrollBehavior: 'contain', willChange: 'scroll-position' }}
+      >
 
         {/* Header */}
         <div className="flex items-center justify-between mb-5">
@@ -388,6 +398,9 @@ function ScheduleOnlyModal({ open, onClose, accounts, onScheduled }) {
 function SchedulerModal({ open, onClose, accounts, onScheduled }) {
   const { toast } = useToast()
 
+  // Lock body scroll while this modal is open
+  useBodyScrollLock(open)
+
   // Step: 'generate' | 'schedule'
   const [step, setStep] = useState('generate')
   // AI sub-tab: 'generate' | 'history'
@@ -488,8 +501,8 @@ function SchedulerModal({ open, onClose, accounts, onScheduled }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      {/* Backdrop */}
-      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={handleClose} />
+      {/* Backdrop — no blur to avoid GPU overhead */}
+      <div className="absolute inset-0 bg-black/70" onClick={handleClose} />
 
       {/* Wide modal */}
       <div className="relative z-10 w-full max-w-5xl max-h-[92vh] flex flex-col glass-card shadow-2xl border-white/10 overflow-hidden">
@@ -527,8 +540,11 @@ function SchedulerModal({ open, onClose, accounts, onScheduled }) {
           </div>
         </div>
 
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto">
+        {/* Body — overscroll-behavior:contain stops scroll events from bubbling to the page */}
+        <div
+          className="flex-1 overflow-y-auto"
+          style={{ overscrollBehavior: 'contain', willChange: 'scroll-position' }}
+        >
 
           {/* ── STEP 1: AI GENERATE ── */}
           {step === 'generate' && (
