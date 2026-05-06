@@ -327,27 +327,28 @@ function ScheduleOnlyModal({ open, onClose, accounts, onScheduled }) {
             <input {...register('hashtags')} className="input-field" placeholder="fitness, motivation, health" />
           </div>
 
-          {/* Instagram Collabs — always visible so user always knows it's available */}
-          <div>
-            <label className="label flex items-center gap-1.5">
-              <Users2 className="w-3.5 h-3.5 text-pink-400" />
-              Collaborators
-              <span className="ml-1.5 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-pink-500/20 text-pink-300 border border-pink-500/30">Instagram only</span>
-              <span className="text-slate-500 font-normal text-[10px] ml-1">(optional, max 5)</span>
-            </label>
+          {/* ── Instagram Collaborators ─────────────────────────── */}
+          <div className="rounded-xl border border-pink-500/30 bg-gradient-to-br from-pink-500/10 to-purple-500/10 p-4">
+            <div className="flex items-center gap-2 mb-3">
+              <div className="w-7 h-7 rounded-lg bg-pink-500/20 flex items-center justify-center shrink-0">
+                <Users2 className="w-4 h-4 text-pink-400" />
+              </div>
+              <div className="flex-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs font-bold text-white uppercase tracking-wider">Collaborators</span>
+                  <span className="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase bg-pink-500/30 text-pink-300 border border-pink-500/40">Instagram only</span>
+                  <span className="text-slate-400 font-normal text-[10px]">optional · max 5 accounts</span>
+                </div>
+                <p className="text-[11px] text-slate-400 mt-0.5">Tagged accounts will get a DM invite and the post shows on both profiles</p>
+              </div>
+            </div>
             <input
               {...register('collaborators')}
-              className="input-field"
-              placeholder="@creator1, @brand2, @influencer3"
+              className="w-full bg-white/10 border border-pink-500/30 rounded-xl px-4 py-3 text-sm text-slate-100
+                         placeholder-slate-500 focus:outline-none focus:border-pink-500/70 focus:bg-white/15
+                         transition-all duration-200"
+              placeholder="@username1, @username2, @username3"
             />
-            <div className="mt-2 p-2.5 rounded-lg bg-pink-500/10 border border-pink-500/20 flex items-start gap-2">
-              <Users2 className="w-3.5 h-3.5 text-pink-400 shrink-0 mt-0.5" />
-              <p className="text-[11px] text-pink-300 leading-relaxed">
-                <strong>Instagram Collabs:</strong> Tagged accounts receive a DM invite. Once accepted,
-                the post appears on <strong>both profiles</strong> reaching both audiences.
-                Only public Instagram accounts are supported.
-              </p>
-            </div>
           </div>
 
           <div>
@@ -729,27 +730,28 @@ function SchedulerModal({ open, onClose, accounts, onScheduled }) {
                   <input {...regSched('hashtags')} className="input-field" placeholder="fitness, motivation, health" />
                 </div>
 
-                {/* Instagram Collabs — always visible so user always knows it's available */}
-                <div>
-                  <label className="label flex items-center gap-1.5">
-                    <Users2 className="w-3.5 h-3.5 text-pink-400" />
-                    Collaborators
-                    <span className="ml-1.5 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-pink-500/20 text-pink-300 border border-pink-500/30">Instagram only</span>
-                    <span className="text-slate-500 font-normal text-[10px] ml-1">(optional, max 5)</span>
-                  </label>
+                {/* ── Instagram Collaborators ─────────────────────────── */}
+                <div className="rounded-xl border border-pink-500/30 bg-gradient-to-br from-pink-500/10 to-purple-500/10 p-4">
+                  <div className="flex items-center gap-2 mb-3">
+                    <div className="w-7 h-7 rounded-lg bg-pink-500/20 flex items-center justify-center shrink-0">
+                      <Users2 className="w-4 h-4 text-pink-400" />
+                    </div>
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs font-bold text-white uppercase tracking-wider">Collaborators</span>
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase bg-pink-500/30 text-pink-300 border border-pink-500/40">Instagram only</span>
+                        <span className="text-slate-400 font-normal text-[10px]">optional · max 5 accounts</span>
+                      </div>
+                      <p className="text-[11px] text-slate-400 mt-0.5">Tagged accounts will get a DM invite and the post shows on both profiles</p>
+                    </div>
+                  </div>
                   <input
                     {...regSched('collaborators')}
-                    className="input-field"
-                    placeholder="@creator1, @brand2, @influencer3"
+                    className="w-full bg-white/10 border border-pink-500/30 rounded-xl px-4 py-3 text-sm text-slate-100
+                               placeholder-slate-500 focus:outline-none focus:border-pink-500/70 focus:bg-white/15
+                               transition-all duration-200"
+                    placeholder="@username1, @username2, @username3"
                   />
-                  <div className="mt-2 p-2.5 rounded-lg bg-pink-500/10 border border-pink-500/20 flex items-start gap-2">
-                    <Users2 className="w-3.5 h-3.5 text-pink-400 shrink-0 mt-0.5" />
-                    <p className="text-[11px] text-pink-300 leading-relaxed">
-                      <strong>Instagram Collabs:</strong> Tagged accounts get a DM invite.
-                      Once accepted, the post appears on <strong>both profiles</strong> and reaches both audiences.
-                      Only public Instagram accounts, feed images &amp; Reels supported.
-                    </p>
-                  </div>
                 </div>
 
                 <div>
