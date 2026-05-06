@@ -18,7 +18,7 @@
 @layer components {
   /* ── Cards ──────────────────────────────────────────────── */
   .glass-card {
-    @apply rounded-2xl border border-white/10 bg-white/5 backdrop-blur-sm p-6;
+    @apply rounded-2xl border border-white/10 bg-white/10 p-6;
     box-shadow: 0 8px 32px rgba(0,0,0,0.36);
   }
   .stat-card {
