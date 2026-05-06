@@ -5,7 +5,7 @@ import { useToast } from '../context/NotificationContext'
 import {
   Calendar, Plus, Trash2, Clock, Loader2, Sparkles,
   Copy, RefreshCw, Save, ArrowDown, ChevronDown, ChevronUp,
-  ArrowRight, ArrowLeft, X, Pencil
+  ArrowRight, ArrowLeft, X, Pencil, Users2
 } from 'lucide-react'
 import { PlatformBadge, StatusBadge, EmptyState, Spinner } from '../components/UIComponents'
 import { format } from 'date-fns'
@@ -178,11 +178,17 @@ function ScheduleOnlyModal({ open, onClose, accounts, onScheduled }) {
     }
     setSaving(true)
     try {
+      // Parse collaborators — strip @, split on comma, limit to 5
+      const collabList = data.collaborators
+        ? data.collaborators.split(',').map(u => u.trim().replace(/^@/, '')).filter(Boolean).slice(0, 5)
+        : []
+
       const payload = {
         caption:    data.caption,
         hashtags:   data.hashtags?.split(',').map(h => h.trim()).filter(Boolean) || [],
         media_urls: data.media_url ? [data.media_url] : [],
         scheduled_at: localToISO(data.scheduled_at),
+        collaborators: collabList,
       }
 
       // Create one post per selected account in parallel
@@ -311,6 +317,30 @@ function ScheduleOnlyModal({ open, onClose, accounts, onScheduled }) {
             <input {...register('hashtags')} className="input-field" placeholder="fitness, motivation, health" />
           </div>
 
+          {/* Instagram Collabs — only show when an Instagram account is selected */}
+          {selectedAccounts.some(id => accounts.find(a => a.id === id)?.platform === 'instagram') && (
+            <div>
+              <label className="label flex items-center gap-1.5">
+                <Users2 className="w-3.5 h-3.5 text-pink-400" />
+                Instagram Collaborators
+                <span className="text-slate-500 font-normal text-[10px] ml-1">(optional, max 5)</span>
+              </label>
+              <input
+                {...register('collaborators')}
+                className="input-field"
+                placeholder="@creator1, @brand2, @influencer3"
+              />
+              <div className="mt-2 p-2.5 rounded-lg bg-pink-500/10 border border-pink-500/20 flex items-start gap-2">
+                <Users2 className="w-3.5 h-3.5 text-pink-400 shrink-0 mt-0.5" />
+                <p className="text-[11px] text-pink-300 leading-relaxed">
+                  <strong>Instagram Collabs:</strong> The tagged accounts will receive an invite in their DMs.
+                  Once accepted, the post appears on <strong>both profiles</strong> and reaches both audiences.
+                  Only public accounts are supported.
+                </p>
+              </div>
+            </div>
+          )}
+
           <div>
             <label className="label">Image URL
               <span className="text-yellow-400 text-[10px] font-normal ml-1">(required for Instagram)</span>
@@ -422,11 +452,17 @@ function SchedulerModal({ open, onClose, accounts, onScheduled }) {
     }
     setSaving(true)
     try {
+      // Parse collaborators — strip @, split on comma, limit to 5
+      const collabList = data.collaborators
+        ? data.collaborators.split(',').map(u => u.trim().replace(/^@/, '')).filter(Boolean).slice(0, 5)
+        : []
+
       const payload = {
         caption:    data.caption,
         hashtags:   data.hashtags?.split(',').map(h => h.trim()).filter(Boolean) || [],
         media_urls: data.media_url ? [data.media_url] : [],
         scheduled_at: localToISO(data.scheduled_at),
+        collaborators: collabList,
       }
       const results = await Promise.all(
         selectedAIAccounts.map(accountId => {
@@ -677,6 +713,30 @@ function SchedulerModal({ open, onClose, accounts, onScheduled }) {
                   <label className="label">Hashtags (comma separated)</label>
                   <input {...regSched('hashtags')} className="input-field" placeholder="fitness, motivation, health" />
                 </div>
+
+                {/* Instagram Collabs — only show when an Instagram account is selected */}
+                {selectedAIAccounts.some(id => accounts.find(a => a.id === id)?.platform === 'instagram') && (
+                  <div>
+                    <label className="label flex items-center gap-1.5">
+                      <Users2 className="w-3.5 h-3.5 text-pink-400" />
+                      Instagram Collaborators
+                      <span className="text-slate-500 font-normal text-[10px] ml-1">(optional, max 5)</span>
+                    </label>
+                    <input
+                      {...regSched('collaborators')}
+                      className="input-field"
+                      placeholder="@creator1, @brand2, @influencer3"
+                    />
+                    <div className="mt-2 p-2.5 rounded-lg bg-pink-500/10 border border-pink-500/20 flex items-start gap-2">
+                      <Users2 className="w-3.5 h-3.5 text-pink-400 shrink-0 mt-0.5" />
+                      <p className="text-[11px] text-pink-300 leading-relaxed">
+                        <strong>Instagram Collabs:</strong> Tagged accounts get a DM invite.
+                        Once accepted, the post appears on <strong>both profiles</strong> and reaches both audiences.
+                        Only public Instagram accounts, feed images &amp; Reels supported.
+                      </p>
+                    </div>
+                  </div>
+                )}
 
                 <div>
                   <label className="label">Image URL

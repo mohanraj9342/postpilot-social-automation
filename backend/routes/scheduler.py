@@ -54,6 +54,9 @@ def create_scheduled_post():
         "media_type": data.get("media_type", "image"),
         "scheduled_at": data["scheduled_at"],
         "content_id": data.get("content_id"),
+        # Instagram Collabs: list of usernames to invite as co-authors (max 5)
+        # Only used when platform == 'instagram'. Ignored for Facebook/LinkedIn.
+        "collaborators": data.get("collaborators", []),
         "status": "scheduled"
     }
 
@@ -70,7 +73,7 @@ def create_scheduled_post():
 def update_scheduled_post(post_id):
     """Update a scheduled post (only if still scheduled)."""
     data = request.get_json()
-    allowed = ["caption", "hashtags", "media_urls", "scheduled_at", "status"]
+    allowed = ["caption", "hashtags", "media_urls", "scheduled_at", "status", "collaborators"]
     update_data = {k: v for k, v in data.items() if k in allowed}
 
     try:

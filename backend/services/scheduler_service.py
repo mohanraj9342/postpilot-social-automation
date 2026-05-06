@@ -50,13 +50,17 @@ def check_and_publish_scheduled_posts():
             full_caption += "\n\n" + " ".join([f"#{h.lstrip('#')}" for h in hashtags])
 
         image_url = media_urls[0] if media_urls else None
+        collaborators = post.get("collaborators") or []
 
         # Mark as posting (lock)
         supabase.table("scheduled_posts").update({"status": "posting"}).eq("id", post_id).execute()
 
         try:
             if platform == "instagram":
-                result = publish_instagram_post(account_id, access_token, full_caption, image_url)
+                result = publish_instagram_post(
+                    account_id, access_token, full_caption, image_url,
+                    collaborators=collaborators  # Pass collab usernames (Instagram Collabs)
+                )
             elif platform == "facebook":
                 result = publish_facebook_post(page_id or account_id, access_token, full_caption, image_url=image_url)
             elif platform == "linkedin":

@@ -1,15 +1,27 @@
 # ===================================================================
 # services/instagram_service.py — Instagram Graph API Integration
 # ===================================================================
+import json
 import requests
 from config import Config
 
 GRAPH_API_BASE = "https://graph.facebook.com/v19.0"
 
-def publish_instagram_post(account_id: str, access_token: str, caption: str, image_url: str = None) -> dict:
+def publish_instagram_post(
+    account_id: str,
+    access_token: str,
+    caption: str,
+    image_url: str = None,
+    collaborators: list = None,
+) -> dict:
     """
-    Publishes a photo post to Instagram Business Account.
+    Publishes a photo or reel post to an Instagram Business Account.
     Two-step process: create container → publish container.
+
+    collaborators: list of Instagram usernames (without @) to invite as
+    co-authors. Max 5, public accounts only, feed images & Reels only.
+    Facebook sends them an in-app invite; once they accept, the post
+    appears on both profiles.
     """
     try:
         # Step 1: Create media container
@@ -22,6 +34,13 @@ def publish_instagram_post(account_id: str, access_token: str, caption: str, ima
         else:
             # Text-only not supported on Instagram — use a default image
             return {"success": False, "error": "Instagram requires an image URL"}
+
+        # Add collaborators (strip @ prefix, limit to 5, public accounts only)
+        if collaborators:
+            clean = [u.lstrip('@').strip() for u in collaborators if u.strip()][:5]
+            if clean:
+                # Meta Graph API expects a JSON-encoded array string for form posts
+                container_params["collaborators"] = json.dumps(clean)
 
         container_resp = requests.post(
             f"{GRAPH_API_BASE}/{account_id}/media",
