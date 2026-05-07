@@ -13,27 +13,36 @@ def publish_instagram_post(
     caption: str,
     image_url: str = None,
     collaborators: list = None,
+    media_type: str = "image",
 ) -> dict:
     """
     Publishes a photo or reel post to an Instagram Business Account.
     Two-step process: create container → publish container.
+    For videos/reels, polls the container status until processing is complete.
 
     collaborators: list of Instagram usernames (without @) to invite as
     co-authors. Max 5, public accounts only, feed images & Reels only.
-    Facebook sends them an in-app invite; once they accept, the post
-    appears on both profiles.
+    media_type: "image" or "video" — determines if published as photo or Reel.
     """
     try:
+        if not image_url:
+            return {"success": False, "error": "Instagram requires a media URL (image or video)"}
+
         # Step 1: Create media container
         container_params = {
             "caption": caption,
             "access_token": access_token,
         }
-        if image_url:
-            container_params["image_url"] = image_url
+
+        is_video = media_type == "video"
+
+        if is_video:
+            # Reels use video_url and media_type=REELS
+            container_params["video_url"] = image_url
+            container_params["media_type"] = "REELS"
         else:
-            # Text-only not supported on Instagram — use a default image
-            return {"success": False, "error": "Instagram requires an image URL"}
+            # Photos use image_url
+            container_params["image_url"] = image_url
 
         # Add collaborators (strip @ prefix, limit to 5, public accounts only)
         if collaborators:
@@ -52,6 +61,31 @@ def publish_instagram_post(
             return {"success": False, "error": container_data["error"]["message"]}
 
         creation_id = container_data.get("id")
+
+        # Step 1.5: For videos/reels, poll until processing is complete
+        if is_video:
+            import time
+            for attempt in range(30):  # Max ~5 minutes of polling
+                status_resp = requests.get(
+                    f"{GRAPH_API_BASE}/{creation_id}",
+                    params={
+                        "fields": "status_code",
+                        "access_token": access_token
+                    }
+                )
+                status_data = status_resp.json()
+                status_code = status_data.get("status_code")
+
+                if status_code == "FINISHED":
+                    break
+                elif status_code == "ERROR":
+                    return {"success": False, "error": "Instagram video processing failed"}
+                elif status_code in ("IN_PROGRESS", "PUBLISHED"):
+                    time.sleep(10)  # Wait 10 seconds before next check
+                else:
+                    time.sleep(10)
+            else:
+                return {"success": False, "error": "Video processing timed out (>5 min)"}
 
         # Step 2: Publish the container
         publish_params = {

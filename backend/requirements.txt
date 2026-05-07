@@ -13,3 +13,4 @@ requests==2.31.0
 PyJWT==2.12.1
 cryptography==42.0.8
 python-dateutil==2.9.0
+cloudinary==1.41.0

@@ -57,6 +57,8 @@ def create_scheduled_post():
         # Instagram Collabs: list of usernames to invite as co-authors (max 5)
         # Only used when platform == 'instagram'. Ignored for Facebook/LinkedIn.
         "collaborators": data.get("collaborators", []),
+        # Cloudinary public_id — used for auto-cleanup 5 days after successful post
+        "cloudinary_public_id": data.get("cloudinary_public_id"),
         "status": "scheduled"
     }
 

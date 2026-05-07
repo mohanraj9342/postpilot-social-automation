@@ -3,7 +3,7 @@
 # ===================================================================
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.interval import IntervalTrigger
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 import logging
 
 logger = logging.getLogger(__name__)
@@ -43,6 +43,7 @@ def check_and_publish_scheduled_posts():
         account_id = social_account.get("account_id")
         page_id = social_account.get("page_id")
         user_id = post["user_id"]
+        media_type = post.get("media_type", "image")
 
         # Combine caption + hashtags
         full_caption = caption
@@ -59,7 +60,8 @@ def check_and_publish_scheduled_posts():
             if platform == "instagram":
                 result = publish_instagram_post(
                     account_id, access_token, full_caption, image_url,
-                    collaborators=collaborators  # Pass collab usernames (Instagram Collabs)
+                    collaborators=collaborators,
+                    media_type=media_type,
                 )
             elif platform == "facebook":
                 result = publish_facebook_post(page_id or account_id, access_token, full_caption, image_url=image_url)
@@ -85,6 +87,65 @@ def check_and_publish_scheduled_posts():
 
         except Exception as e:
             _handle_failure(post, str(e), supabase, user_id)
+
+
+def cleanup_cloudinary_media():
+    """
+    Runs every hour. Finds posts that were successfully published more
+    than 5 days ago and deletes their media from Cloudinary to free storage.
+    """
+    from services.supabase_service import supabase
+    import cloudinary
+    import cloudinary.uploader
+    from config import Config
+
+    # Only run if Cloudinary is configured
+    if not Config.CLOUDINARY_CLOUD_NAME:
+        return
+
+    cloudinary.config(
+        cloud_name=Config.CLOUDINARY_CLOUD_NAME,
+        api_key=Config.CLOUDINARY_API_KEY,
+        api_secret=Config.CLOUDINARY_API_SECRET,
+        secure=True
+    )
+
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=5)).isoformat()
+
+    try:
+        # Find posted items with a cloudinary_public_id that were posted > 5 days ago
+        result = supabase.table("scheduled_posts") \
+            .select("id, cloudinary_public_id, media_type") \
+            .eq("status", "posted") \
+            .not_.is_("cloudinary_public_id", "null") \
+            .lte("posted_at", cutoff) \
+            .execute()
+
+        posts = result.data or []
+        if not posts:
+            return
+
+        logger.info(f"[Cleanup] Found {len(posts)} posts to clean up from Cloudinary")
+
+        for post in posts:
+            public_id = post.get("cloudinary_public_id")
+            if not public_id:
+                continue
+
+            resource_type = "video" if post.get("media_type") == "video" else "image"
+
+            try:
+                cloudinary.uploader.destroy(public_id, resource_type=resource_type)
+                # Clear the public_id so we don't try to delete again
+                supabase.table("scheduled_posts") \
+                    .update({"cloudinary_public_id": None}) \
+                    .eq("id", post["id"]).execute()
+                logger.info(f"[Cleanup] Deleted Cloudinary media: {public_id}")
+            except Exception as e:
+                logger.error(f"[Cleanup] Failed to delete {public_id}: {e}")
+
+    except Exception as e:
+        logger.error(f"[Cleanup] Error in cleanup job: {e}")
 
 
 def _handle_failure(post: dict, error: str, supabase, user_id: str):
@@ -130,14 +191,25 @@ def _send_notification(user_id: str, ntype: str, title: str, message: str, relat
 def init_scheduler(app):
     """Initializes and starts the APScheduler with Flask app context."""
     if not scheduler.running:
+        # Publish job — every 60 seconds
         scheduler.add_job(
             func=check_and_publish_scheduled_posts,
-            trigger=IntervalTrigger(seconds=60),  # Every 60 seconds
+            trigger=IntervalTrigger(seconds=60),
             id="post_publisher",
             name="Publish Scheduled Posts",
             replace_existing=True,
             max_instances=1,
             coalesce=True
         )
+        # Cleanup job — every hour, deletes Cloudinary media 5 days after successful post
+        scheduler.add_job(
+            func=cleanup_cloudinary_media,
+            trigger=IntervalTrigger(hours=1),
+            id="cloudinary_cleanup",
+            name="Cleanup Cloudinary Media",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True
+        )
         scheduler.start()
-        logger.info("[Scheduler] APScheduler started — checking every 60s")
+        logger.info("[Scheduler] APScheduler started — publish every 60s, cleanup every 1h")

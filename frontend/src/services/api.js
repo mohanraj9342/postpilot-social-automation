@@ -44,6 +44,30 @@ export const schedulerAPI = {
   getStats:    ()       => api.get('/scheduler/stats'),
 }
 
+// ── Media Upload (Cloudinary) ──────────────────────────────
+export const uploadAPI = {
+  /**
+   * Upload a file (image/video) to Cloudinary via the backend.
+   * @param {File} file - The file to upload
+   * @param {function} onProgress - Optional callback: (percentComplete) => void
+   * @returns {Promise} { url, public_id, media_type, ... }
+   */
+  uploadMedia: (file, onProgress) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    return api.post('/upload/media', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 120000,  // 2 min timeout for large videos
+      onUploadProgress: (e) => {
+        if (onProgress && e.total) {
+          onProgress(Math.round((e.loaded * 100) / e.total))
+        }
+      }
+    })
+  },
+  deleteMedia: (publicId) => api.delete(`/upload/media/${encodeURIComponent(publicId)}`),
+}
+
 // ── Automation ─────────────────────────────────────────────
 export const automationAPI = {
   getRules:       ()         => api.get('/automation/rules'),

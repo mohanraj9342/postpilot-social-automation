@@ -1,12 +1,12 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import { useForm } from 'react-hook-form'
-import { schedulerAPI, authAPI, contentAPI } from '../services/api'
+import { schedulerAPI, authAPI, contentAPI, uploadAPI } from '../services/api'
 import { useToast } from '../context/NotificationContext'
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock'
 import {
   Calendar, Plus, Trash2, Clock, Loader2, Sparkles,
   Copy, RefreshCw, Save, ArrowDown, ChevronDown, ChevronUp,
-  ArrowRight, ArrowLeft, X, Pencil, Users2
+  ArrowRight, ArrowLeft, X, Pencil, Users2, Upload, Image, Film
 } from 'lucide-react'
 import { PlatformBadge, StatusBadge, EmptyState, Spinner } from '../components/UIComponents'
 import { format } from 'date-fns'
@@ -163,10 +163,16 @@ function ScheduleOnlyModal({ open, onClose, accounts, onScheduled }) {
   const [selectedAccounts, setSelectedAccounts] = useState([])
   const { register, handleSubmit, reset, formState: { errors } } = useForm()
 
+  // Media upload state
+  const [uploadedMedia, setUploadedMedia] = useState(null) // { url, public_id, media_type }
+  const [uploading, setUploading] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState(0)
+  const fileInputRef = useRef(null)
+
   // Lock body scroll while this modal is open
   useBodyScrollLock(open)
 
-  function handleClose() { reset(); setSelectedAccounts([]); onClose() }
+  function handleClose() { reset(); setSelectedAccounts([]); setUploadedMedia(null); setUploading(false); setUploadProgress(0); onClose() }
 
   function toggleAccount(id) {
     setSelectedAccounts(prev =>
@@ -176,6 +182,46 @@ function ScheduleOnlyModal({ open, onClose, accounts, onScheduled }) {
 
   function selectAll() {
     setSelectedAccounts(accounts.map(a => a.id))
+  }
+
+  async function handleFileUpload(file) {
+    if (!file) return
+    const ext = file.name.split('.').pop().toLowerCase()
+    const allowedImg = ['jpg','jpeg','png','webp','gif']
+    const allowedVid = ['mp4','mov','avi','mkv','webm']
+    if (![...allowedImg, ...allowedVid].includes(ext)) {
+      toast('Unsupported format. Use JPG/PNG/WEBP/GIF for images or MP4/MOV for videos.', 'error')
+      return
+    }
+    setUploading(true)
+    setUploadProgress(0)
+    try {
+      const res = await uploadAPI.uploadMedia(file, (pct) => setUploadProgress(pct))
+      if (res.data?.success) {
+        setUploadedMedia({
+          url: res.data.url,
+          public_id: res.data.public_id,
+          media_type: res.data.media_type,
+          name: file.name,
+          size: res.data.size_bytes,
+          duration: res.data.duration,
+        })
+        toast(`${res.data.media_type === 'video' ? 'Video' : 'Image'} uploaded! ✅`, 'success')
+      }
+    } catch (err) {
+      toast(err.response?.data?.error || 'Upload failed', 'error')
+    } finally {
+      setUploading(false)
+      setUploadProgress(0)
+    }
+  }
+
+  function removeUploadedMedia() {
+    if (uploadedMedia?.public_id) {
+      uploadAPI.deleteMedia(uploadedMedia.public_id).catch(() => {})
+    }
+    setUploadedMedia(null)
+    if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
   async function onSubmit(data) {
@@ -190,12 +236,16 @@ function ScheduleOnlyModal({ open, onClose, accounts, onScheduled }) {
         ? data.collaborators.split(',').map(u => u.trim().replace(/^@/, '')).filter(Boolean).slice(0, 5)
         : []
 
+      const mediaUrl = uploadedMedia?.url || data.media_url || null
+
       const payload = {
         caption:    data.caption,
         hashtags:   data.hashtags?.split(',').map(h => h.trim()).filter(Boolean) || [],
-        media_urls: data.media_url ? [data.media_url] : [],
+        media_urls: mediaUrl ? [mediaUrl] : [],
+        media_type: uploadedMedia?.media_type || 'image',
         scheduled_at: localToISO(data.scheduled_at),
         collaborators: collabList,
+        cloudinary_public_id: uploadedMedia?.public_id || null,
       }
 
       // Create one post per selected account in parallel
@@ -343,12 +393,73 @@ function ScheduleOnlyModal({ open, onClose, accounts, onScheduled }) {
             </p>
           </div>
 
+          {/* ── Media Upload ─────────────────────────────────── */}
           <div>
-            <label className="label">Image URL
-              <span className="text-yellow-400 text-[10px] font-normal ml-1">(required for Instagram)</span>
+            <label className="label flex items-center gap-2">
+              {uploadedMedia?.media_type === 'video' ? <Film className="w-3.5 h-3.5 text-purple-400" /> : <Image className="w-3.5 h-3.5 text-blue-400" />}
+              Media
+              <span className="text-yellow-400 text-[10px] font-normal">(required for Instagram)</span>
             </label>
-            <input {...register('media_url')} className="input-field" placeholder="https://images.unsplash.com/photo-..." />
-            <p className="text-[11px] text-slate-600 mt-1">Instagram requires a public HTTPS image URL to publish</p>
+
+            {/* If media is uploaded, show preview */}
+            {uploadedMedia ? (
+              <div className="flex items-center gap-3 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
+                <div className="w-10 h-10 rounded-lg bg-emerald-500/20 flex items-center justify-center shrink-0">
+                  {uploadedMedia.media_type === 'video' ? <Film className="w-5 h-5 text-emerald-400" /> : <Image className="w-5 h-5 text-emerald-400" />}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm text-emerald-300 font-medium truncate">{uploadedMedia.name}</p>
+                  <p className="text-[11px] text-slate-400">
+                    {uploadedMedia.media_type === 'video' ? 'Video (Reel)' : 'Image'}
+                    {uploadedMedia.size ? ` • ${(uploadedMedia.size / 1024 / 1024).toFixed(1)} MB` : ''}
+                    {uploadedMedia.duration ? ` • ${Math.round(uploadedMedia.duration)}s` : ''}
+                  </p>
+                </div>
+                <button type="button" onClick={removeUploadedMedia} className="text-red-400 hover:text-red-300 p-1">
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ) : uploading ? (
+              /* Upload progress */
+              <div className="p-4 rounded-xl border border-white/10 bg-white/5">
+                <div className="flex items-center gap-3 mb-2">
+                  <Loader2 className="w-4 h-4 text-brand-400 animate-spin" />
+                  <span className="text-sm text-slate-300">Uploading… {uploadProgress}%</span>
+                </div>
+                <div className="w-full h-2 bg-white/10 rounded-full overflow-hidden">
+                  <div className="h-full bg-brand-500 rounded-full transition-all duration-300" style={{ width: `${uploadProgress}%` }} />
+                </div>
+              </div>
+            ) : (
+              /* Drop zone */
+              <div
+                className="p-4 rounded-xl border-2 border-dashed border-white/15 hover:border-brand-500/40
+                           bg-white/5 hover:bg-brand-500/5 transition-all duration-200 cursor-pointer text-center"
+                onClick={() => fileInputRef.current?.click()}
+                onDragOver={(e) => { e.preventDefault(); e.currentTarget.classList.add('border-brand-500/50') }}
+                onDragLeave={(e) => { e.currentTarget.classList.remove('border-brand-500/50') }}
+                onDrop={(e) => { e.preventDefault(); e.currentTarget.classList.remove('border-brand-500/50'); handleFileUpload(e.dataTransfer.files[0]) }}
+              >
+                <Upload className="w-8 h-8 text-slate-500 mx-auto mb-2" />
+                <p className="text-sm text-slate-400">Drag & drop or <span className="text-brand-400 font-medium">click to browse</span></p>
+                <p className="text-[11px] text-slate-600 mt-1">JPG, PNG, WEBP, GIF for images • MP4, MOV for Reels • Max 100MB</p>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm"
+                  className="hidden"
+                  onChange={(e) => handleFileUpload(e.target.files[0])}
+                />
+              </div>
+            )}
+
+            {/* Fallback: paste a URL if you don't want to upload */}
+            {!uploadedMedia && !uploading && (
+              <div className="mt-2">
+                <p className="text-[10px] text-slate-600 mb-1">Or paste a public URL:</p>
+                <input {...register('media_url')} className="input-field text-xs" placeholder="https://images.unsplash.com/photo-..." />
+              </div>
+            )}
           </div>
 
           <div>
@@ -449,6 +560,47 @@ function SchedulerModal({ open, onClose, accounts, onScheduled }) {
     }
   }
 
+  // Media upload state for Generate & Schedule modal
+  const [uploadedMedia2, setUploadedMedia2] = useState(null)
+  const [uploading2, setUploading2] = useState(false)
+  const [uploadProgress2, setUploadProgress2] = useState(0)
+  const fileInputRef2 = useRef(null)
+
+  async function handleFileUpload2(file) {
+    if (!file) return
+    const ext = file.name.split('.').pop().toLowerCase()
+    const allowedImg = ['jpg','jpeg','png','webp','gif']
+    const allowedVid = ['mp4','mov','avi','mkv','webm']
+    if (![...allowedImg, ...allowedVid].includes(ext)) {
+      toast('Unsupported format. Use JPG/PNG/WEBP/GIF for images or MP4/MOV for videos.', 'error')
+      return
+    }
+    setUploading2(true)
+    setUploadProgress2(0)
+    try {
+      const res = await uploadAPI.uploadMedia(file, (pct) => setUploadProgress2(pct))
+      if (res.data?.success) {
+        setUploadedMedia2({
+          url: res.data.url, public_id: res.data.public_id,
+          media_type: res.data.media_type, name: file.name,
+          size: res.data.size_bytes, duration: res.data.duration,
+        })
+        toast(`${res.data.media_type === 'video' ? 'Video' : 'Image'} uploaded! ✅`, 'success')
+      }
+    } catch (err) {
+      toast(err.response?.data?.error || 'Upload failed', 'error')
+    } finally {
+      setUploading2(false)
+      setUploadProgress2(0)
+    }
+  }
+
+  function removeUploadedMedia2() {
+    if (uploadedMedia2?.public_id) uploadAPI.deleteMedia(uploadedMedia2.public_id).catch(() => {})
+    setUploadedMedia2(null)
+    if (fileInputRef2.current) fileInputRef2.current.value = ''
+  }
+
   // Final schedule submit — posts to ALL selected accounts
   async function onSchedule(data) {
     if (selectedAIAccounts.length === 0) {
@@ -462,12 +614,16 @@ function SchedulerModal({ open, onClose, accounts, onScheduled }) {
         ? data.collaborators.split(',').map(u => u.trim().replace(/^@/, '')).filter(Boolean).slice(0, 5)
         : []
 
+      const mediaUrl = uploadedMedia2?.url || data.media_url || null
+
       const payload = {
         caption:    data.caption,
         hashtags:   data.hashtags?.split(',').map(h => h.trim()).filter(Boolean) || [],
-        media_urls: data.media_url ? [data.media_url] : [],
+        media_urls: mediaUrl ? [mediaUrl] : [],
+        media_type: uploadedMedia2?.media_type || 'image',
         scheduled_at: localToISO(data.scheduled_at),
         collaborators: collabList,
+        cloudinary_public_id: uploadedMedia2?.public_id || null,
       }
       const results = await Promise.all(
         selectedAIAccounts.map(accountId => {
@@ -738,11 +894,69 @@ function SchedulerModal({ open, onClose, accounts, onScheduled }) {
                   </p>
                 </div>
 
+                {/* ── Media Upload ─────────────────────────────────── */}
                 <div>
-                  <label className="label">Image URL
-                    <span className="text-yellow-400 text-[10px] font-normal ml-1">(required for Instagram)</span>
+                  <label className="label flex items-center gap-2">
+                    {uploadedMedia2?.media_type === 'video' ? <Film className="w-3.5 h-3.5 text-purple-400" /> : <Image className="w-3.5 h-3.5 text-blue-400" />}
+                    Media
+                    <span className="text-yellow-400 text-[10px] font-normal">(required for Instagram)</span>
                   </label>
-                  <input {...regSched('media_url')} className="input-field" placeholder="https://images.unsplash.com/photo-..." />
+
+                  {uploadedMedia2 ? (
+                    <div className="flex items-center gap-3 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
+                      <div className="w-10 h-10 rounded-lg bg-emerald-500/20 flex items-center justify-center shrink-0">
+                        {uploadedMedia2.media_type === 'video' ? <Film className="w-5 h-5 text-emerald-400" /> : <Image className="w-5 h-5 text-emerald-400" />}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm text-emerald-300 font-medium truncate">{uploadedMedia2.name}</p>
+                        <p className="text-[11px] text-slate-400">
+                          {uploadedMedia2.media_type === 'video' ? 'Video (Reel)' : 'Image'}
+                          {uploadedMedia2.size ? ` • ${(uploadedMedia2.size / 1024 / 1024).toFixed(1)} MB` : ''}
+                          {uploadedMedia2.duration ? ` • ${Math.round(uploadedMedia2.duration)}s` : ''}
+                        </p>
+                      </div>
+                      <button type="button" onClick={removeUploadedMedia2} className="text-red-400 hover:text-red-300 p-1">
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ) : uploading2 ? (
+                    <div className="p-4 rounded-xl border border-white/10 bg-white/5">
+                      <div className="flex items-center gap-3 mb-2">
+                        <Loader2 className="w-4 h-4 text-brand-400 animate-spin" />
+                        <span className="text-sm text-slate-300">Uploading… {uploadProgress2}%</span>
+                      </div>
+                      <div className="w-full h-2 bg-white/10 rounded-full overflow-hidden">
+                        <div className="h-full bg-brand-500 rounded-full transition-all duration-300" style={{ width: `${uploadProgress2}%` }} />
+                      </div>
+                    </div>
+                  ) : (
+                    <div
+                      className="p-4 rounded-xl border-2 border-dashed border-white/15 hover:border-brand-500/40
+                                 bg-white/5 hover:bg-brand-500/5 transition-all duration-200 cursor-pointer text-center"
+                      onClick={() => fileInputRef2.current?.click()}
+                      onDragOver={(e) => { e.preventDefault(); e.currentTarget.classList.add('border-brand-500/50') }}
+                      onDragLeave={(e) => { e.currentTarget.classList.remove('border-brand-500/50') }}
+                      onDrop={(e) => { e.preventDefault(); e.currentTarget.classList.remove('border-brand-500/50'); handleFileUpload2(e.dataTransfer.files[0]) }}
+                    >
+                      <Upload className="w-8 h-8 text-slate-500 mx-auto mb-2" />
+                      <p className="text-sm text-slate-400">Drag & drop or <span className="text-brand-400 font-medium">click to browse</span></p>
+                      <p className="text-[11px] text-slate-600 mt-1">JPG, PNG, WEBP, GIF for images • MP4, MOV for Reels • Max 100MB</p>
+                      <input
+                        ref={fileInputRef2}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm"
+                        className="hidden"
+                        onChange={(e) => handleFileUpload2(e.target.files[0])}
+                      />
+                    </div>
+                  )}
+
+                  {!uploadedMedia2 && !uploading2 && (
+                    <div className="mt-2">
+                      <p className="text-[10px] text-slate-600 mb-1">Or paste a public URL:</p>
+                      <input {...regSched('media_url')} className="input-field text-xs" placeholder="https://images.unsplash.com/photo-..." />
+                    </div>
+                  )}
                 </div>
 
                 <div>
