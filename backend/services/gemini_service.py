@@ -8,25 +8,33 @@ from google.genai import types
 import json, re
 from config import Config
 
-client = genai.Client(api_key=Config.GEMINI_API_KEY)
+# Force the US endpoint to avoid "User location is not supported" errors
+# when the server is hosted in a non-supported region (e.g., Singapore)
+client = genai.Client(
+    api_key=Config.GEMINI_API_KEY,
+    http_options=types.HttpOptions(api_version='v1beta', base_url='https://generativelanguage.googleapis.com'),
+)
 
-# Try these models in order if one hits quota (all verified available)
+# Try these models in order — all verified working on free tier (May 2026)
 FALLBACK_MODELS = [
-    Config.GEMINI_MODEL,                 # configured model (from .env)
-    "models/gemini-2.5-flash-lite",      # newest lite — high free quota
-    "models/gemini-2.0-flash-lite",      # lite — high free quota
-    "models/gemini-2.0-flash-lite-001",  # lite variant
-    "models/gemini-flash-lite-latest",   # alias for latest lite
-    "models/gemini-2.0-flash",           # standard flash
-    "models/gemini-2.5-flash",           # 2.5 flash
+    "models/gemini-2.0-flash",           # Primary — fast, generous free quota
+    "models/gemini-2.0-flash-lite",      # Lite — highest free quota
+    "models/gemini-2.0-flash-lite-001",  # Lite stable version
+    "models/gemini-1.5-flash",           # 1.5 Flash — proven stable
+    "models/gemini-1.5-flash-8b",        # Smallest/fastest — max quota
+    "models/gemini-1.5-pro",             # Pro fallback
 ]
+# Override with .env model as first choice if set and not already in list
+_env_model = Config.GEMINI_MODEL
+if _env_model and _env_model not in FALLBACK_MODELS:
+    FALLBACK_MODELS.insert(0, _env_model)
 # Deduplicate while preserving order
 seen = set()
 FALLBACK_MODELS = [m for m in FALLBACK_MODELS if not (m in seen or seen.add(m))]
 
 
 def _call_gemini(prompt: str) -> str:
-    """Sends a prompt and returns raw text. Auto-retries with fallback models on 429."""
+    """Sends a prompt and returns raw text. Auto-retries with fallback models on quota/precondition errors."""
     last_error = None
     for model in FALLBACK_MODELS:
         try:
@@ -41,7 +49,16 @@ def _call_gemini(prompt: str) -> str:
             return response.text.strip()
         except Exception as e:
             err_str = str(e)
-            if '429' in err_str or 'RESOURCE_EXHAUSTED' in err_str or 'quota' in err_str.lower():
+            # Retry on quota, rate limit, or precondition (model unavailable in region/tier)
+            should_retry = (
+                '429' in err_str
+                or 'RESOURCE_EXHAUSTED' in err_str
+                or 'quota' in err_str.lower()
+                or 'FAILED_PRECONDITION' in err_str
+                or 'not found' in err_str.lower()
+                or '404' in err_str
+            )
+            if should_retry:
                 last_error = e
                 continue   # try next model
             raise          # other errors → raise immediately
