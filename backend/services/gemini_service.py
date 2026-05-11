@@ -8,26 +8,32 @@ from google.genai import types
 import json, re
 from config import Config
 
-# Force the US endpoint to avoid "User location is not supported" errors
-# when the server is hosted in a non-supported region (e.g., Singapore)
+# Use default client — do NOT force v1beta as it causes FAILED_PRECONDITION
+# on many models when server is in a restricted region
 client = genai.Client(
     api_key=Config.GEMINI_API_KEY,
-    http_options=types.HttpOptions(api_version='v1beta', base_url='https://generativelanguage.googleapis.com'),
 )
 
-# Try these models in order — all verified working on free tier (May 2026)
+# Try these models in order — verified working on Google AI Studio free tier
+# Note: new google-genai SDK (>=1.0) accepts names with OR without 'models/' prefix
 FALLBACK_MODELS = [
-    "models/gemini-2.0-flash",           # Primary — fast, generous free quota
-    "models/gemini-2.0-flash-lite",      # Lite — highest free quota
-    "models/gemini-2.0-flash-lite-001",  # Lite stable version
-    "models/gemini-1.5-flash",           # 1.5 Flash — proven stable
-    "models/gemini-1.5-flash-8b",        # Smallest/fastest — max quota
-    "models/gemini-1.5-pro",             # Pro fallback
+    "gemini-2.0-flash",           # Primary — best free tier model
+    "gemini-2.0-flash-lite",      # Lite — highest free quota
+    "gemini-1.5-flash",           # 1.5 Flash — proven stable
+    "gemini-1.5-flash-8b",        # Smallest — max quota
+    "gemini-1.5-flash-latest",    # Latest 1.5 alias
+    "gemini-1.0-pro",             # Oldest stable fallback
 ]
-# Override with .env model as first choice if set and not already in list
+# Prepend .env model as first choice if set and not already in list
 _env_model = Config.GEMINI_MODEL
-if _env_model and _env_model not in FALLBACK_MODELS:
-    FALLBACK_MODELS.insert(0, _env_model)
+if _env_model:
+    # Normalize: strip 'models/' prefix for consistency
+    _env_model_clean = _env_model.replace('models/', '')
+    FALLBACK_MODELS = [m.replace('models/', '') for m in FALLBACK_MODELS]
+    if _env_model_clean not in FALLBACK_MODELS:
+        FALLBACK_MODELS.insert(0, _env_model_clean)
+else:
+    FALLBACK_MODELS = [m.replace('models/', '') for m in FALLBACK_MODELS]
 # Deduplicate while preserving order
 seen = set()
 FALLBACK_MODELS = [m for m in FALLBACK_MODELS if not (m in seen or seen.add(m))]
