@@ -1,6 +1,7 @@
 # ===================================================================
 # services/gemini_service.py — Gemini AI Integration
-# Direct REST API — v1 stable, no SDK, no regional blocks
+# Direct REST API — v1beta (where ALL modern Gemini models live)
+# Note: v1 stable does NOT have gemini-1.5/2.0 models
 # ===================================================================
 import requests as http
 import json, re, logging
@@ -8,38 +9,37 @@ from config import Config
 
 logger = logging.getLogger(__name__)
 
-# v1 stable REST endpoint (NOT v1beta which has IP-based regional blocks)
-_BASE_V1    = "https://generativelanguage.googleapis.com/v1/models"
-_BASE_V1B   = "https://generativelanguage.googleapis.com/v1beta/models"
-_KEY        = Config.GEMINI_API_KEY
+# v1beta is the ONLY endpoint that has modern Gemini models
+# (gemini-2.0-flash, gemini-1.5-flash, etc. are NOT on v1 stable)
+_BASE  = "https://generativelanguage.googleapis.com/v1beta/models"
+_KEY   = Config.GEMINI_API_KEY
 
-# Models to try — v1 stable first, v1beta as last resort
-# Keep list SHORT: timeout is 8s/model so 4 models = max 32s total
+# Models available on v1beta for new API keys (1.5-flash deprecated)
 FALLBACK_MODELS = [
-    ("gemini-2.0-flash", _BASE_V1),    # Best free tier on v1
-    ("gemini-1.5-flash", _BASE_V1),    # Stable on v1
-    ("gemini-2.0-flash", _BASE_V1B),   # v1beta fallback
-    ("gemini-1.5-flash", _BASE_V1B),   # v1beta fallback
+    "gemini-2.0-flash",            # 15 RPM / 1500 RPD free
+    "gemini-2.0-flash-lite",       # 30 RPM / 1500 RPD free (most quota)
+    "gemini-2.5-flash-preview-05-20",  # Latest preview — may have quota
+    "gemini-2.0-flash-exp",        # Experimental fallback
 ]
 
-# Prepend .env GEMINI_MODEL as first choice on v1
+# Prepend .env GEMINI_MODEL as first choice if set
 _env_model = getattr(Config, 'GEMINI_MODEL', None)
 if _env_model:
     _clean = _env_model.replace('models/', '').strip()
-    if _clean:
-        FALLBACK_MODELS.insert(0, (_clean, _BASE_V1))
+    if _clean and _clean not in FALLBACK_MODELS:
+        FALLBACK_MODELS.insert(0, _clean)
 
 
 def _call_gemini(prompt: str) -> str:
     """
-    Calls Gemini REST API directly.
-    Tries v1 models first, then v1beta models as last resort.
-    Records first error so it's visible in logs even when retrying.
+    Calls Gemini v1beta REST API directly.
+    Auto-retries across fallback models on quota/not-found errors.
+    Records first error for clearer diagnostics.
     """
     first_error = None
 
-    for model_name, base_url in FALLBACK_MODELS:
-        url = f"{base_url}/{model_name}:generateContent"
+    for model_name in FALLBACK_MODELS:
+        url = f"{_BASE}/{model_name}:generateContent"
         try:
             resp = http.post(
                 url,
@@ -51,7 +51,7 @@ def _call_gemini(prompt: str) -> str:
                         "maxOutputTokens": 2048,
                     }
                 },
-                timeout=8,   # Fail fast per model — 4 models × 8s = 32s max
+                timeout=20,
                 headers={"Content-Type": "application/json"},
             )
             data = resp.json()
@@ -62,7 +62,7 @@ def _call_gemini(prompt: str) -> str:
                     parts = candidates[0].get("content", {}).get("parts", [])
                     if parts:
                         text = parts[0].get("text", "").strip()
-                        logger.info(f"[Gemini] Success with {model_name} ({base_url.split('/')[-1]})")
+                        logger.info(f"[Gemini] ✅ Success with {model_name}")
                         return text
                 raise Exception("Empty response from Gemini")
 
@@ -72,12 +72,12 @@ def _call_gemini(prompt: str) -> str:
             msg    = err.get("message", resp.text)
             exc    = Exception(f"{code} {status}: {msg}")
 
-            logger.warning(f"[Gemini] {model_name} failed: {code} {status} — {msg[:120]}")
+            logger.warning(f"[Gemini] ❌ {model_name}: {code} {status} — {msg[:100]}")
 
             if first_error is None:
-                first_error = exc  # capture FIRST error for diagnostics
+                first_error = exc
 
-            # Retry on quota, precondition (regional), or model not found
+            # Retry on quota, rate-limit, precondition, or not-found
             should_retry = (
                 code in (404, 429, 400, 503)
                 or status in ("NOT_FOUND", "RESOURCE_EXHAUSTED",
@@ -88,16 +88,15 @@ def _call_gemini(prompt: str) -> str:
             )
             if should_retry:
                 continue
-            raise exc  # unexpected error → stop immediately
+            raise exc
 
         except http.exceptions.RequestException as e:
-            logger.warning(f"[Gemini] Network error on {model_name}: {e}")
+            logger.warning(f"[Gemini] 🔌 Network error on {model_name}: {e}")
             if first_error is None:
                 first_error = e
             continue
 
-    # All models failed — raise first error so the real cause is visible
-    raise first_error or Exception("All Gemini models failed")
+    raise first_error or Exception("All Gemini models failed — check API key and quota")
 
 
 def _parse_json(raw: str) -> dict:
@@ -149,7 +148,7 @@ Rules:
         if "RESOURCE_EXHAUSTED" in err or "429" in err or "quota" in err.lower():
             return {
                 "success": False,
-                "error": "Gemini quota exhausted on all models. Get a new API key at aistudio.google.com"
+                "error": "Gemini API quota exceeded on all models. Please wait a minute or get a new API key at aistudio.google.com"
             }
         return {"success": False, "error": err}
 
@@ -186,7 +185,7 @@ Rules:
     except Exception as e:
         err = str(e)
         if "429" in err or "RESOURCE_EXHAUSTED" in err:
-            return {"success": False, "error": "Gemini quota exhausted.", "flagged": True}
+            return {"success": False, "error": "Gemini quota exceeded.", "flagged": True}
         return {"success": False, "error": err, "flagged": True}
 
 
