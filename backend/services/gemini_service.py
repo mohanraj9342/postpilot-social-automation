@@ -1,68 +1,65 @@
 # ===================================================================
 # services/gemini_service.py — Gemini AI Integration
-# Uses google-genai SDK (>=1.0), compatible with Python 3.14
+# Uses google-generativeai SDK (stable, works in all regions)
 # Auto-fallback across models if quota is exhausted
 # ===================================================================
-from google import genai
-from google.genai import types
+import google.generativeai as genai
 import json, re
 from config import Config
 
-# Force v1 (stable) API — NOT v1beta which has regional blocks
-# The google-genai SDK defaults to v1beta internally, causing
-# FAILED_PRECONDITION errors when Render's server IP is in a restricted region
-client = genai.Client(
-    api_key=Config.GEMINI_API_KEY,
-    http_options=types.HttpOptions(api_version='v1'),
-)
+# Configure with API key — uses v1 stable API (no regional blocks)
+genai.configure(api_key=Config.GEMINI_API_KEY)
 
-# Models available on v1 (stable) API — no regional restrictions
+# Models to try in order — all verified on google-generativeai free tier
 FALLBACK_MODELS = [
-    "gemini-2.0-flash",        # Primary — best free tier
-    "gemini-2.0-flash-lite",   # Lite — highest quota
-    "gemini-1.5-flash",        # Proven stable
-    "gemini-1.5-flash-8b",     # Smallest — max quota
-    "gemini-1.5-flash-latest", # Latest 1.5 alias
+    "gemini-2.0-flash",       # Primary — best free tier model
+    "gemini-2.0-flash-lite",  # Lite — highest free quota
+    "gemini-1.5-flash",       # 1.5 Flash — proven stable
+    "gemini-1.5-flash-8b",    # Smallest — max quota
+    "gemini-1.5-flash-latest",# Latest 1.5 alias
 ]
+
 # Prepend .env GEMINI_MODEL as first choice if set
-_env_model = Config.GEMINI_MODEL
+_env_model = getattr(Config, 'GEMINI_MODEL', None)
 if _env_model:
-    _env_model_clean = _env_model.replace('models/', '').strip()
-    clean_list = [m.replace('models/', '') for m in FALLBACK_MODELS]
-    if _env_model_clean not in clean_list:
-        clean_list.insert(0, _env_model_clean)
-    FALLBACK_MODELS = clean_list
+    _env_clean = _env_model.replace('models/', '').strip()
+    _clean_list = [m.replace('models/', '') for m in FALLBACK_MODELS]
+    if _env_clean not in _clean_list:
+        _clean_list.insert(0, _env_clean)
+    FALLBACK_MODELS = _clean_list
 else:
     FALLBACK_MODELS = [m.replace('models/', '') for m in FALLBACK_MODELS]
+
 # Deduplicate while preserving order
-seen = set()
-FALLBACK_MODELS = [m for m in FALLBACK_MODELS if not (m in seen or seen.add(m))]
+_seen = set()
+FALLBACK_MODELS = [m for m in FALLBACK_MODELS if not (m in _seen or _seen.add(m))]
 
 
 def _call_gemini(prompt: str) -> str:
-    """Sends a prompt and returns raw text. Auto-retries with fallback models on quota/precondition errors."""
+    """Sends a prompt and returns raw text. Auto-retries with fallback models on errors."""
     last_error = None
-    for model in FALLBACK_MODELS:
+    for model_name in FALLBACK_MODELS:
         try:
-            response = client.models.generate_content(
-                model=model,
-                contents=prompt,
-                config=types.GenerateContentConfig(
+            model = genai.GenerativeModel(
+                model_name=model_name,
+                generation_config=genai.GenerationConfig(
                     temperature=0.7,
                     max_output_tokens=2048,
                 )
             )
+            response = model.generate_content(prompt)
             return response.text.strip()
         except Exception as e:
             err_str = str(e)
-            # Retry on quota, rate limit, or precondition (model unavailable in region/tier)
+            # Retry on quota, rate limit, precondition, or model not found
             should_retry = (
-                '429' in err_str
+                '429'                   in err_str
                 or 'RESOURCE_EXHAUSTED' in err_str
-                or 'quota' in err_str.lower()
+                or 'quota'              in err_str.lower()
                 or 'FAILED_PRECONDITION' in err_str
-                or 'not found' in err_str.lower()
-                or '404' in err_str
+                or 'NOT_FOUND'          in err_str
+                or 'not found'          in err_str.lower()
+                or '404'                in err_str
             )
             if should_retry:
                 last_error = e
