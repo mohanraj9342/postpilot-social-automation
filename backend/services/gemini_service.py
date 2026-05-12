@@ -13,16 +13,13 @@ _BASE_V1    = "https://generativelanguage.googleapis.com/v1/models"
 _BASE_V1B   = "https://generativelanguage.googleapis.com/v1beta/models"
 _KEY        = Config.GEMINI_API_KEY
 
-# Models confirmed available on v1 stable API
-# (gemini-1.5-flash-8b and gemini-2.0-flash-lite are v1beta ONLY)
+# Models to try — v1 stable first, v1beta as last resort
+# Keep list SHORT: timeout is 8s/model so 4 models = max 32s total
 FALLBACK_MODELS = [
-    ("gemini-2.0-flash",  _BASE_V1),
-    ("gemini-1.5-flash",  _BASE_V1),
-    ("gemini-1.5-pro",    _BASE_V1),
-    # v1beta fallbacks — try if all v1 models fail
-    ("gemini-2.0-flash",      _BASE_V1B),
-    ("gemini-2.0-flash-lite", _BASE_V1B),
-    ("gemini-1.5-flash",      _BASE_V1B),
+    ("gemini-2.0-flash", _BASE_V1),    # Best free tier on v1
+    ("gemini-1.5-flash", _BASE_V1),    # Stable on v1
+    ("gemini-2.0-flash", _BASE_V1B),   # v1beta fallback
+    ("gemini-1.5-flash", _BASE_V1B),   # v1beta fallback
 ]
 
 # Prepend .env GEMINI_MODEL as first choice on v1
@@ -54,7 +51,7 @@ def _call_gemini(prompt: str) -> str:
                         "maxOutputTokens": 2048,
                     }
                 },
-                timeout=45,
+                timeout=8,   # Fail fast per model — 4 models × 8s = 32s max
                 headers={"Content-Type": "application/json"},
             )
             data = resp.json()

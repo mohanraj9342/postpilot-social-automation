@@ -2,7 +2,7 @@ import axios from 'axios'
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || '/api',
-  timeout: 30000,
+  timeout: 90000,  // 90s — AI content generation can take up to 32s across fallback models
 })
 
 // Attach JWT from localStorage on every request
