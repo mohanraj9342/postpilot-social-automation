@@ -1,7 +1,7 @@
 # ===================================================================
-# services/gemini_service.py — Gemini AI Integration
-# Direct REST API — v1beta (where ALL modern Gemini models live)
-# Note: v1 stable does NOT have gemini-1.5/2.0 models
+# services/gemini_service.py — AI Content Generation
+# Primary: Groq API (no IP blocks, 14400 RPD free, ultra-fast)
+# Fallback: Gemini v1beta (if Groq quota hit)
 # ===================================================================
 import requests as http
 import json, re, logging
@@ -9,47 +9,92 @@ from config import Config
 
 logger = logging.getLogger(__name__)
 
-# v1beta is the ONLY endpoint that has modern Gemini models
-# (gemini-2.0-flash, gemini-1.5-flash, etc. are NOT on v1 stable)
-_BASE  = "https://generativelanguage.googleapis.com/v1beta/models"
-_KEY   = Config.GEMINI_API_KEY
+# ── Groq (Primary) ────────────────────────────────────────────────
+# Free tier: 14,400 req/day — no IP/regional blocks on cloud servers
+_GROQ_URL  = "https://api.groq.com/openai/v1/chat/completions"
+_GROQ_KEY  = getattr(Config, 'GROQ_API_KEY', None)
 
-# Models available on v1beta for new API keys (1.5-flash deprecated)
-FALLBACK_MODELS = [
-    "gemini-2.0-flash",            # 15 RPM / 1500 RPD free
-    "gemini-2.0-flash-lite",       # 30 RPM / 1500 RPD free (most quota)
-    "gemini-2.5-flash-preview-05-20",  # Latest preview — may have quota
-    "gemini-2.0-flash-exp",        # Experimental fallback
+GROQ_MODELS = [
+    "llama-3.1-8b-instant",      # 14,400 RPD — fastest, very capable
+    "llama-3.3-70b-versatile",   # 1,000 RPD  — highest quality
+    "mixtral-8x7b-32768",        # 14,400 RPD — good quality fallback
 ]
 
-# Prepend .env GEMINI_MODEL as first choice if set
-_env_model = getattr(Config, 'GEMINI_MODEL', None)
-if _env_model:
-    _clean = _env_model.replace('models/', '').strip()
-    if _clean and _clean not in FALLBACK_MODELS:
-        FALLBACK_MODELS.insert(0, _clean)
+# ── Gemini (Fallback) ─────────────────────────────────────────────
+_GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models"
+_GEMINI_KEY = getattr(Config, 'GEMINI_API_KEY', None)
+
+GEMINI_MODELS = [
+    "gemini-2.0-flash",
+    "gemini-2.0-flash-lite",
+]
+
+
+def _call_groq(prompt: str) -> str:
+    """Calls Groq API — fast, free, no regional/IP restrictions."""
+    if not _GROQ_KEY:
+        raise Exception("GROQ_API_KEY not configured")
+
+    first_error = None
+    for model in GROQ_MODELS:
+        try:
+            resp = http.post(
+                _GROQ_URL,
+                headers={
+                    "Authorization": f"Bearer {_GROQ_KEY}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "model": model,
+                    "messages": [{"role": "user", "content": prompt}],
+                    "temperature": 0.7,
+                    "max_tokens": 2048,
+                },
+                timeout=30,
+            )
+            data = resp.json()
+
+            if resp.status_code == 200:
+                text = data["choices"][0]["message"]["content"].strip()
+                logger.info(f"[Groq] ✅ Success with {model}")
+                return text
+
+            err    = data.get("error", {})
+            code   = resp.status_code
+            msg    = err.get("message", str(data))[:120]
+            logger.warning(f"[Groq] ❌ {model}: {code} — {msg}")
+
+            if first_error is None:
+                first_error = Exception(f"Groq {model}: {code} {msg}")
+
+            if code in (429, 503, 500):
+                continue   # try next model
+            raise Exception(f"Groq error: {code} {msg}")
+
+        except http.exceptions.RequestException as e:
+            logger.warning(f"[Groq] 🔌 Network error on {model}: {e}")
+            if first_error is None:
+                first_error = e
+            continue
+
+    raise first_error or Exception("All Groq models failed")
 
 
 def _call_gemini(prompt: str) -> str:
-    """
-    Calls Gemini v1beta REST API directly.
-    Auto-retries across fallback models on quota/not-found errors.
-    Records first error for clearer diagnostics.
-    """
-    first_error = None
+    """Calls Gemini v1beta REST API — used as fallback if Groq fails."""
+    if not _GEMINI_KEY:
+        raise Exception("GEMINI_API_KEY not configured")
 
-    for model_name in FALLBACK_MODELS:
-        url = f"{_BASE}/{model_name}:generateContent"
+    first_error = None
+    for model in GEMINI_MODELS:
+        url = f"{_GEMINI_URL}/{model}:generateContent"
         try:
             resp = http.post(
                 url,
-                params={"key": _KEY},
+                params={"key": _GEMINI_KEY},
                 json={
                     "contents": [{"parts": [{"text": prompt}]}],
-                    "generationConfig": {
-                        "temperature": 0.7,
-                        "maxOutputTokens": 2048,
-                    }
+                    "generationConfig": {"temperature": 0.7, "maxOutputTokens": 2048},
                 },
                 timeout=20,
                 headers={"Content-Type": "application/json"},
@@ -61,42 +106,51 @@ def _call_gemini(prompt: str) -> str:
                 if candidates:
                     parts = candidates[0].get("content", {}).get("parts", [])
                     if parts:
-                        text = parts[0].get("text", "").strip()
-                        logger.info(f"[Gemini] ✅ Success with {model_name}")
-                        return text
+                        logger.info(f"[Gemini] ✅ Success with {model}")
+                        return parts[0].get("text", "").strip()
                 raise Exception("Empty response from Gemini")
 
             err    = data.get("error", {})
             code   = err.get("code", resp.status_code)
             status = err.get("status", "")
-            msg    = err.get("message", resp.text)
-            exc    = Exception(f"{code} {status}: {msg}")
-
-            logger.warning(f"[Gemini] ❌ {model_name}: {code} {status} — {msg[:100]}")
+            msg    = err.get("message", "")[:120]
+            logger.warning(f"[Gemini] ❌ {model}: {code} {status} — {msg}")
 
             if first_error is None:
-                first_error = exc
+                first_error = Exception(f"Gemini {model}: {code} {status}: {msg}")
 
-            # Retry on quota, rate-limit, precondition, or not-found
-            should_retry = (
-                code in (404, 429, 400, 503)
-                or status in ("NOT_FOUND", "RESOURCE_EXHAUSTED",
-                              "FAILED_PRECONDITION", "UNAVAILABLE")
-                or "quota" in msg.lower()
-                or "not found" in msg.lower()
-                or "not supported" in msg.lower()
-            )
-            if should_retry:
+            if code in (404, 429, 400, 503):
                 continue
-            raise exc
+            raise first_error
 
         except http.exceptions.RequestException as e:
-            logger.warning(f"[Gemini] 🔌 Network error on {model_name}: {e}")
             if first_error is None:
                 first_error = e
             continue
 
-    raise first_error or Exception("All Gemini models failed — check API key and quota")
+    raise first_error or Exception("All Gemini models failed")
+
+
+def _call_ai(prompt: str) -> str:
+    """
+    Tries Groq first (fast, free, no IP blocks).
+    Falls back to Gemini if Groq is unavailable.
+    """
+    # Try Groq first
+    if _GROQ_KEY:
+        try:
+            return _call_groq(prompt)
+        except Exception as e:
+            logger.warning(f"[AI] Groq failed, trying Gemini: {e}")
+
+    # Fall back to Gemini
+    if _GEMINI_KEY:
+        try:
+            return _call_gemini(prompt)
+        except Exception as e:
+            raise Exception(f"All AI providers failed. Groq: check GROQ_API_KEY. Gemini: {e}")
+
+    raise Exception("No AI provider configured. Set GROQ_API_KEY in environment variables.")
 
 
 def _parse_json(raw: str) -> dict:
@@ -110,7 +164,7 @@ def _parse_json(raw: str) -> dict:
 
 def generate_social_content(topic: str, category: str, audience: str,
                              tone: str, platform: str) -> dict:
-    """Generates a full content pack for a social media post using Gemini."""
+    """Generates a full content pack for a social media post."""
     prompt = f"""
 You are an expert social media content strategist.
 Generate a complete content pack for a {platform} post.
@@ -138,19 +192,13 @@ Rules:
 - Return ONLY the JSON object, nothing else
 """
     try:
-        raw  = _call_gemini(prompt)
+        raw  = _call_ai(prompt)
         data = _parse_json(raw)
         return {"success": True, "data": data}
     except json.JSONDecodeError as e:
         return {"success": False, "error": f"AI returned malformed JSON: {e}"}
     except Exception as e:
-        err = str(e)
-        if "RESOURCE_EXHAUSTED" in err or "429" in err or "quota" in err.lower():
-            return {
-                "success": False,
-                "error": "Gemini API quota exceeded on all models. Please wait a minute or get a new API key at aistudio.google.com"
-            }
-        return {"success": False, "error": err}
+        return {"success": False, "error": str(e)}
 
 
 # ── DM Reply ──────────────────────────────────────────────────────
@@ -178,21 +226,18 @@ Rules:
 - Keep reply concise, friendly, and on-brand
 """
     try:
-        raw  = _call_gemini(prompt)
+        raw  = _call_ai(prompt)
         data = _parse_json(raw)
         flagged = float(data.get("confidence", 1.0)) < 0.70
         return {"success": True, "data": data, "flagged": flagged}
     except Exception as e:
-        err = str(e)
-        if "429" in err or "RESOURCE_EXHAUSTED" in err:
-            return {"success": False, "error": "Gemini quota exceeded.", "flagged": True}
-        return {"success": False, "error": err, "flagged": True}
+        return {"success": False, "error": str(e), "flagged": True}
 
 
 # ── Comment Reply ─────────────────────────────────────────────────
 
 def generate_comment_reply(comment: str, rule_context: str = "") -> dict:
-    """Generates a short, engaging comment reply using Gemini."""
+    """Generates a short, engaging comment reply."""
     prompt = f"""
 Reply to this social media comment in a friendly, engaging way.
 {f"Context: {rule_context}" if rule_context else ""}
@@ -205,7 +250,7 @@ Return ONLY valid JSON (no markdown):
 }}
 """
     try:
-        raw  = _call_gemini(prompt)
+        raw  = _call_ai(prompt)
         data = _parse_json(raw)
         return {"success": True, "data": data}
     except Exception as e:

@@ -27,8 +27,12 @@ class Config:
     SUPABASE_JWT_SECRET = os.getenv("SUPABASE_JWT_SECRET", "")  # For JWT signature verification
 
     # Gemini AI
-    GEMINI_API_KEY = _require_env("GEMINI_API_KEY")
-    GEMINI_MODEL = os.getenv("GEMINI_MODEL", "models/gemini-2.0-flash")
+    # Groq (Primary AI — free, no IP blocks, 14400 RPD)
+    GROQ_API_KEY  = os.getenv("GROQ_API_KEY", "")
+
+    # Gemini (Fallback AI — kept for redundancy)
+    GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+    GEMINI_MODEL   = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
 
     # Meta (Instagram + Facebook)
     META_APP_ID = os.getenv("META_APP_ID")
