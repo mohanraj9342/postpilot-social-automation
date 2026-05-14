@@ -22,6 +22,8 @@ from routes.admin import admin_bp
 from routes.webhooks import webhooks_bp
 from routes.meta_oauth import meta_oauth_bp
 from routes.upload import upload_bp
+from routes.linkedin_oauth import linkedin_oauth_bp
+from routes.twitter_oauth import twitter_oauth_bp
 
 def create_app():
     app = Flask(__name__)
@@ -64,8 +66,10 @@ def create_app():
     app.register_blueprint(notifications_bp, url_prefix="/api/notifications")
     app.register_blueprint(admin_bp,         url_prefix="/api/admin")
     app.register_blueprint(webhooks_bp,      url_prefix="/api/webhooks")
-    app.register_blueprint(meta_oauth_bp,    url_prefix="/api/auth/meta")
-    app.register_blueprint(upload_bp,        url_prefix="/api/upload")
+    app.register_blueprint(meta_oauth_bp,      url_prefix="/api/auth/meta")
+    app.register_blueprint(upload_bp,           url_prefix="/api/upload")
+    app.register_blueprint(linkedin_oauth_bp,   url_prefix="/api/auth/linkedin")
+    app.register_blueprint(twitter_oauth_bp,    url_prefix="/api/auth/twitter")
 
     # ── Health Check ───────────────────────────────────────────────
     @app.route("/health")

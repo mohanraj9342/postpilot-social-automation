@@ -11,8 +11,8 @@ import {
 import { PlatformBadge, StatusBadge, EmptyState, Spinner } from '../components/UIComponents'
 import { format } from 'date-fns'
 
-const PLATFORMS  = ['instagram', 'facebook', 'linkedin']
-const TONES      = ['professional', 'casual', 'humorous', 'inspirational', 'educational', 'persuasive']
+const PLATFORMS = ['instagram', 'facebook', 'linkedin', 'twitter']
+const TONES = ['professional', 'casual', 'humorous', 'inspirational', 'educational', 'persuasive']
 const CATEGORIES = ['marketing', 'lifestyle', 'technology', 'health', 'business', 'education', 'entertainment', 'food', 'travel', 'fashion']
 
 // Convert datetime-local string (local time) → UTC ISO string for backend
@@ -187,8 +187,8 @@ function ScheduleOnlyModal({ open, onClose, accounts, onScheduled }) {
   async function handleFileUpload(file) {
     if (!file) return
     const ext = file.name.split('.').pop().toLowerCase()
-    const allowedImg = ['jpg','jpeg','png','webp','gif']
-    const allowedVid = ['mp4','mov','avi','mkv','webm']
+    const allowedImg = ['jpg', 'jpeg', 'png', 'webp', 'gif']
+    const allowedVid = ['mp4', 'mov', 'avi', 'mkv', 'webm']
     if (![...allowedImg, ...allowedVid].includes(ext)) {
       toast('Unsupported format. Use JPG/PNG/WEBP/GIF for images or MP4/MOV for videos.', 'error')
       return
@@ -218,7 +218,7 @@ function ScheduleOnlyModal({ open, onClose, accounts, onScheduled }) {
 
   function removeUploadedMedia() {
     if (uploadedMedia?.public_id) {
-      uploadAPI.deleteMedia(uploadedMedia.public_id).catch(() => {})
+      uploadAPI.deleteMedia(uploadedMedia.public_id).catch(() => { })
     }
     setUploadedMedia(null)
     if (fileInputRef.current) fileInputRef.current.value = ''
@@ -239,8 +239,8 @@ function ScheduleOnlyModal({ open, onClose, accounts, onScheduled }) {
       const mediaUrl = uploadedMedia?.url || data.media_url || null
 
       const payload = {
-        caption:    data.caption,
-        hashtags:   data.hashtags?.split(',').map(h => h.trim()).filter(Boolean) || [],
+        caption: data.caption,
+        hashtags: data.hashtags?.split(',').map(h => h.trim()).filter(Boolean) || [],
         media_urls: mediaUrl ? [mediaUrl] : [],
         media_type: uploadedMedia?.media_type || 'image',
         scheduled_at: localToISO(data.scheduled_at),
@@ -322,8 +322,8 @@ function ScheduleOnlyModal({ open, onClose, accounts, onScheduled }) {
                   const platformColor = a.platform === 'instagram'
                     ? 'from-purple-500/20 to-pink-500/20 border-purple-500/30'
                     : a.platform === 'facebook'
-                    ? 'from-blue-500/20 to-blue-600/20 border-blue-500/30'
-                    : 'from-sky-500/20 to-cyan-500/20 border-sky-500/30'
+                      ? 'from-blue-500/20 to-blue-600/20 border-blue-500/30'
+                      : 'from-sky-500/20 to-cyan-500/20 border-sky-500/30'
                   return (
                     <button
                       key={a.id}
@@ -340,7 +340,7 @@ function ScheduleOnlyModal({ open, onClose, accounts, onScheduled }) {
                         ${isSelected ? 'bg-brand-500 border-brand-500' : 'border-slate-600'}`}>
                         {isSelected && (
                           <svg className="w-2.5 h-2.5 text-white" fill="none" viewBox="0 0 10 8">
-                            <path d="M1 4l3 3 5-6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                            <path d="M1 4l3 3 5-6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                           </svg>
                         )}
                       </div>
@@ -510,7 +510,7 @@ function SchedulerModal({ open, onClose, accounts, onScheduled }) {
   const [aiTab, setAiTab] = useState('generate')
 
   // AI state
-  const [aiResult, setAiResult]     = useState(null)
+  const [aiResult, setAiResult] = useState(null)
   const [generating, setGenerating] = useState(false)
   // (history removed — no Supabase storage)
 
@@ -524,7 +524,7 @@ function SchedulerModal({ open, onClose, accounts, onScheduled }) {
 
   // Pre-fill schedule form from AI result
   function useAIContent(content, formData) {
-    if (content.caption)  setSchedVal('caption',  content.caption)
+    if (content.caption) setSchedVal('caption', content.caption)
     if (content.hashtags?.length) setSchedVal('hashtags', content.hashtags.join(', '))
     if (formData?.platform) setSchedVal('platform', formData.platform)
     setStep('schedule')
@@ -569,8 +569,8 @@ function SchedulerModal({ open, onClose, accounts, onScheduled }) {
   async function handleFileUpload2(file) {
     if (!file) return
     const ext = file.name.split('.').pop().toLowerCase()
-    const allowedImg = ['jpg','jpeg','png','webp','gif']
-    const allowedVid = ['mp4','mov','avi','mkv','webm']
+    const allowedImg = ['jpg', 'jpeg', 'png', 'webp', 'gif']
+    const allowedVid = ['mp4', 'mov', 'avi', 'mkv', 'webm']
     if (![...allowedImg, ...allowedVid].includes(ext)) {
       toast('Unsupported format. Use JPG/PNG/WEBP/GIF for images or MP4/MOV for videos.', 'error')
       return
@@ -596,7 +596,7 @@ function SchedulerModal({ open, onClose, accounts, onScheduled }) {
   }
 
   function removeUploadedMedia2() {
-    if (uploadedMedia2?.public_id) uploadAPI.deleteMedia(uploadedMedia2.public_id).catch(() => {})
+    if (uploadedMedia2?.public_id) uploadAPI.deleteMedia(uploadedMedia2.public_id).catch(() => { })
     setUploadedMedia2(null)
     if (fileInputRef2.current) fileInputRef2.current.value = ''
   }
@@ -617,8 +617,8 @@ function SchedulerModal({ open, onClose, accounts, onScheduled }) {
       const mediaUrl = uploadedMedia2?.url || data.media_url || null
 
       const payload = {
-        caption:    data.caption,
-        hashtags:   data.hashtags?.split(',').map(h => h.trim()).filter(Boolean) || [],
+        caption: data.caption,
+        hashtags: data.hashtags?.split(',').map(h => h.trim()).filter(Boolean) || [],
         media_urls: mediaUrl ? [mediaUrl] : [],
         media_type: uploadedMedia2?.media_type || 'image',
         scheduled_at: localToISO(data.scheduled_at),
@@ -782,13 +782,13 @@ function SchedulerModal({ open, onClose, accounts, onScheduled }) {
                             </button>
                           </div>
                         </div>
-                        <ContentBlock label="Caption"          content={aiResult.content.caption} />
-                        <ContentBlock label="Short Post"       content={aiResult.content.short_post} />
-                        <ContentBlock label="Long Post"        content={aiResult.content.long_post} />
-                        <ContentBlock label="Hashtags"         content={aiResult.content.hashtags} />
-                        <ContentBlock label="Call to Action"   content={aiResult.content.cta} />
-                        <ContentBlock label="Best Time"        content={aiResult.content.suggested_time} />
-                        <ContentBlock label="🎨 Image Prompt"  content={aiResult.content.image_prompt} mono />
+                        <ContentBlock label="Caption" content={aiResult.content.caption} />
+                        <ContentBlock label="Short Post" content={aiResult.content.short_post} />
+                        <ContentBlock label="Long Post" content={aiResult.content.long_post} />
+                        <ContentBlock label="Hashtags" content={aiResult.content.hashtags} />
+                        <ContentBlock label="Call to Action" content={aiResult.content.cta} />
+                        <ContentBlock label="Best Time" content={aiResult.content.suggested_time} />
+                        <ContentBlock label="🎨 Image Prompt" content={aiResult.content.image_prompt} mono />
                         <button type="button"
                           onClick={() => useAIContent(aiResult.content, aiResult.formData)}
                           className="btn-primary w-full justify-center py-3">
@@ -833,8 +833,8 @@ function SchedulerModal({ open, onClose, accounts, onScheduled }) {
                         const platformColor = a.platform === 'instagram'
                           ? 'from-purple-500/20 to-pink-500/20 border-purple-500/30'
                           : a.platform === 'facebook'
-                          ? 'from-blue-500/20 to-blue-600/20 border-blue-500/30'
-                          : 'from-sky-500/20 to-cyan-500/20 border-sky-500/30'
+                            ? 'from-blue-500/20 to-blue-600/20 border-blue-500/30'
+                            : 'from-sky-500/20 to-cyan-500/20 border-sky-500/30'
                         return (
                           <button key={a.id} type="button"
                             onClick={() => setSelectedAIAccounts(prev =>
@@ -850,7 +850,7 @@ function SchedulerModal({ open, onClose, accounts, onScheduled }) {
                               ${isSelected ? 'bg-brand-500 border-brand-500' : 'border-slate-600'}`}>
                               {isSelected && (
                                 <svg className="w-2.5 h-2.5 text-white" fill="none" viewBox="0 0 10 8">
-                                  <path d="M1 4l3 3 5-6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                                  <path d="M1 4l3 3 5-6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                                 </svg>
                               )}
                             </div>
@@ -996,13 +996,13 @@ function SchedulerModal({ open, onClose, accounts, onScheduled }) {
 // ═══════════════════════════════════════════════════════════════════
 export default function SchedulerPage() {
   const { toast } = useToast()
-  const [posts, setPosts]       = useState([])
+  const [posts, setPosts] = useState([])
   const [accounts, setAccounts] = useState([])
-  const [loading, setLoading]   = useState(true)
-  const [modalOpen, setModal]   = useState(false)   // AI Generate & Schedule
+  const [loading, setLoading] = useState(true)
+  const [modalOpen, setModal] = useState(false)   // AI Generate & Schedule
   const [schedOnly, setSchedOnly] = useState(false) // Schedule Only
   const [editPost, setEditPost] = useState(null)    // Post being rescheduled
-  const [filter, setFilter]     = useState('all')
+  const [filter, setFilter] = useState('all')
 
   const loadPosts = useCallback(async () => {
     const [p, a] = await Promise.all([schedulerAPI.getPosts(), authAPI.getSocialAccounts()])

@@ -19,6 +19,7 @@ def check_and_publish_scheduled_posts():
     from services.instagram_service import publish_instagram_post
     from services.facebook_service import publish_facebook_post
     from services.linkedin_service import publish_linkedin_post
+    from services.twitter_service import publish_tweet
 
     now = datetime.now(timezone.utc).isoformat()
 
@@ -66,9 +67,13 @@ def check_and_publish_scheduled_posts():
             elif platform == "facebook":
                 result = publish_facebook_post(page_id or account_id, access_token, full_caption, image_url=image_url)
             elif platform == "linkedin":
-                result = publish_linkedin_post(f"urn:li:person:{account_id}", access_token, full_caption, image_url)
+                # account_id stored as full URN from OAuth (urn:li:person:xxx)
+                li_urn = account_id if account_id.startswith("urn:") else f"urn:li:person:{account_id}"
+                result = publish_linkedin_post(li_urn, access_token, full_caption, image_url)
+            elif platform == "twitter":
+                result = publish_tweet(access_token, full_caption, media_url=image_url)
             else:
-                result = {"success": False, "error": "Unknown platform"}
+                result = {"success": False, "error": f"Unknown platform: {platform}"}
 
             if result["success"]:
                 supabase.table("scheduled_posts").update({

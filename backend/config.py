@@ -41,8 +41,14 @@ class Config:
     INSTAGRAM_WEBHOOK_VERIFY_TOKEN = os.getenv("INSTAGRAM_WEBHOOK_VERIFY_TOKEN")
 
     # LinkedIn
-    LINKEDIN_CLIENT_ID = os.getenv("LINKEDIN_CLIENT_ID")
+    LINKEDIN_CLIENT_ID     = os.getenv("LINKEDIN_CLIENT_ID")
     LINKEDIN_CLIENT_SECRET = os.getenv("LINKEDIN_CLIENT_SECRET")
+    LINKEDIN_REDIRECT_URI  = os.getenv("LINKEDIN_REDIRECT_URI")
+
+    # Twitter/X
+    TWITTER_CLIENT_ID     = os.getenv("TWITTER_CLIENT_ID")
+    TWITTER_CLIENT_SECRET = os.getenv("TWITTER_CLIENT_SECRET")
+    TWITTER_REDIRECT_URI  = os.getenv("TWITTER_REDIRECT_URI")
 
     # App URL (used in webhooks)
     BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:5000")

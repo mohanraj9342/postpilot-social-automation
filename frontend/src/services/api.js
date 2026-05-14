@@ -129,4 +129,18 @@ export const metaAPI = {
   tokenStatus:     (id) => api.get(`/auth/meta/token-status/${id}`),
 }
 
+// ── LinkedIn OAuth ─────────────────────────────────────────
+export const linkedinAPI = {
+  getLoginUrl: ()   => api.get('/auth/linkedin/login'),
+  getAccounts: ()   => api.get('/auth/linkedin/accounts'),
+  disconnect:  (id) => api.delete(`/auth/linkedin/disconnect/${id}`),
+}
+
+// ── Twitter/X OAuth ────────────────────────────────────────
+export const twitterAPI = {
+  getLoginUrl: ()   => api.get('/auth/twitter/login'),
+  getAccounts: ()   => api.get('/auth/twitter/accounts'),
+  disconnect:  (id) => api.delete(`/auth/twitter/disconnect/${id}`),
+}
+
 export default api
