@@ -7,7 +7,7 @@
 # ===================================================================
 import logging, secrets, hashlib, base64, requests as http
 from flask import Blueprint, request, jsonify, redirect
-from utils.auth_utils import require_auth, decode_token
+from utils.auth_utils import require_auth
 from services.supabase_service import supabase
 from config import Config
 
