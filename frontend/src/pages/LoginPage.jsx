@@ -172,15 +172,20 @@ export default function LoginPage() {
           </div>
           <p className="text-center text-xs text-slate-600 mt-3">Automate content across all platforms</p>
 
-          {/* Admin Login link — always clears old token to force login screen */}
-          <div className="mt-5 pt-4 border-t border-white/5 text-center">
+          {/* Footer Links */}
+          <div className="mt-5 pt-4 border-t border-white/5 text-center flex flex-col items-center gap-2">
+            <div className="flex gap-4">
+              <Link to="/privacy" className="text-[11px] text-slate-500 hover:text-slate-300 transition-colors">Privacy Policy</Link>
+              <Link to="/terms" className="text-[11px] text-slate-500 hover:text-slate-300 transition-colors">Terms of Service</Link>
+            </div>
+            
             <button
               type="button"
               onClick={() => {
                 sessionStorage.removeItem('adminToken')
                 window.location.href = '/admin'
               }}
-              className="text-xs text-slate-600 hover:text-slate-400 transition-colors flex items-center justify-center gap-1.5 mx-auto">
+              className="text-[11px] text-slate-600 hover:text-slate-400 transition-colors flex items-center justify-center gap-1.5 mt-2">
               <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
               </svg>
