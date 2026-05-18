@@ -22,9 +22,6 @@ PERMISSIONS  = [
     "pages_manage_posts",
     "instagram_basic",
     "instagram_content_publish",
-    "instagram_manage_comments",
-    "instagram_manage_messages",
-    "business_management",
     "public_profile",
 ]
 
