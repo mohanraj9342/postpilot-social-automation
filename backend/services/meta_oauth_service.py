@@ -20,8 +20,6 @@ PERMISSIONS  = [
     "pages_show_list",
     "pages_read_engagement",
     "pages_manage_posts",
-    "pages_manage_metadata",
-    "pages_messaging",
     "instagram_basic",
     "instagram_content_publish",
     "instagram_manage_comments",
@@ -206,15 +204,6 @@ def process_and_store_accounts(user_id: str, user_token: str,
             connected.append({"platform": "facebook", "name": page_name, "id": page_id})
         except Exception as e:
             errors.append(f"Facebook Page {page_name}: {e}")
-
-        # 2.5 Subscribe the Page to Webhooks automatically!
-        try:
-            requests.post(f"{GRAPH_BASE}/{page_id}/subscribed_apps", params={
-                "subscribed_fields": "feed,messages",
-                "access_token": page_token
-            })
-        except Exception:
-            pass
 
         # 3. Fetch linked Instagram Business Account (if any)
         ig_info = page.get("instagram_business_account")
