@@ -70,3 +70,7 @@ logs/
 *.tmp
 .cache/
 api.txtfrontend/node_env/
+
+# ── Sensitive Documents ───────────────────────────────────────────
+improtant/
+*.pdf
