@@ -3,6 +3,7 @@
 # ===================================================================
 import json
 import requests
+import time
 from config import Config
 
 GRAPH_API_BASE = "https://graph.facebook.com/v19.0"
@@ -62,6 +63,7 @@ def publish_instagram_post(
 
         creation_id = container_data.get("id")
 
+        import time
         # Step 1.5: For videos/reels, poll until processing is complete
         if is_video:
             import time
@@ -86,6 +88,9 @@ def publish_instagram_post(
                     time.sleep(10)
             else:
                 return {"success": False, "error": "Video processing timed out (>5 min)"}
+        else:
+            # Wait a few seconds for image processing to prevent "Media ID not available" errors
+            time.sleep(10)
 
         # Step 2: Publish the container
         publish_params = {
