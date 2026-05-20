@@ -279,7 +279,7 @@ export default function SettingsPage() {
             <div className="mt-4 pt-4 border-t border-white/5 flex items-start gap-2">
               <Shield className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
               <p className="text-xs text-slate-500">
-                Tokens are stored securely in our backend database. Your access token is <strong className="text-slate-400">never exposed to the browser</strong>. We use long-lived tokens (60 days) with automatic reconnect prompts.
+                Tokens are stored securely in our backend database. You can completely remove your data and tokens at any time by clicking "Disconnect" below, or by reviewing our <a href="/privacy#data-deletion" target="_blank" className="text-brand-400 hover:underline">Data Deletion Policy</a>.
               </p>
             </div>
 

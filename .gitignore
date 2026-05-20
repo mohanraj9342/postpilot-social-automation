@@ -69,7 +69,15 @@ logs/
 *.bak
 *.tmp
 .cache/
-api.txtfrontend/node_env/
+api.txt
+frontend/node_env/
+
+# ── Video files (demo screencasts, etc.) ─────────────────────────
+*.mp4
+*.mkv
+*.avi
+*.mov
+2026-05-20 16-50-04.mp4
 
 # ── Sensitive Documents ───────────────────────────────────────────
 improtant/
