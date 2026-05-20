@@ -19,6 +19,7 @@ EXTEND_URL   = "https://graph.facebook.com/oauth/access_token"
 PERMISSIONS  = [
     "pages_show_list",
     "pages_read_engagement",
+    "pages_manage_metadata",
     "pages_manage_posts",
     "instagram_basic",
     "instagram_content_publish",
@@ -183,6 +184,19 @@ def process_and_store_accounts(user_id: str, user_token: str,
         page_id    = page["id"]
         page_name  = page["name"]
         page_token = page.get("access_token", user_token)
+
+        # 1.5 Subscribe Page to App to receive Webhooks (CRITICAL for DMs/Comments)
+        try:
+            requests.post(
+                f"{GRAPH_BASE}/{page_id}/subscribed_apps",
+                params={
+                    "subscribed_fields": "messages,feed",
+                    "access_token": page_token
+                },
+                timeout=10
+            )
+        except Exception as e:
+            errors.append(f"Failed to subscribe webhooks for {page_name}: {e}")
 
         # 2. Store Facebook Page account
         fb_payload = {
