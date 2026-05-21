@@ -21,6 +21,7 @@ PERMISSIONS  = [
     "pages_read_engagement",
     "pages_manage_metadata",
     "pages_manage_posts",
+    "pages_messaging",
     "instagram_basic",
     "instagram_content_publish",
     "instagram_manage_comments",
@@ -186,16 +187,21 @@ def process_and_store_accounts(user_id: str, user_token: str,
         page_token = page.get("access_token", user_token)
 
         # 1.5 Subscribe Page to App to receive Webhooks (CRITICAL for DMs/Comments)
+        # Subscribe with ALL relevant fields for both Facebook and Instagram
+        import logging
+        _logger = logging.getLogger(__name__)
         try:
-            requests.post(
+            sub_resp = requests.post(
                 f"{GRAPH_BASE}/{page_id}/subscribed_apps",
                 params={
-                    "subscribed_fields": "messages,feed",
+                    "subscribed_fields": "feed,messages,messaging_postbacks",
                     "access_token": page_token
                 },
                 timeout=10
             )
+            _logger.info(f"[OAuth] Page {page_name} webhook subscription (feed,messages): {sub_resp.json()}")
         except Exception as e:
+            _logger.error(f"[OAuth] Failed to subscribe webhooks for {page_name}: {e}")
             errors.append(f"Failed to subscribe webhooks for {page_name}: {e}")
 
         # 2. Store Facebook Page account

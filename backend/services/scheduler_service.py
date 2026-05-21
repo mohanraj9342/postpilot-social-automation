@@ -87,6 +87,10 @@ def check_and_publish_scheduled_posts():
                     "Post Published! 🎉",
                     f"Your {platform} post has been successfully published.",
                     post_id, "post")
+
+                # Store initial analytics for this post
+                _record_post_analytics(user_id, post.get("social_account_id"),
+                                       platform, result.get("post_id"), access_token)
             else:
                 _handle_failure(post, result["error"], supabase, user_id)
 
@@ -193,6 +197,196 @@ def _send_notification(user_id: str, ntype: str, title: str, message: str, relat
         logger.error(f"[Notification] Failed to send: {e}")
 
 
+def _record_post_analytics(user_id, social_account_id, platform, platform_post_id, access_token):
+    """Records initial analytics immediately after publishing a post."""
+    import requests as req
+    from services.supabase_service import supabase
+
+    if not platform_post_id or not access_token:
+        return
+
+    today = datetime.now(timezone.utc).date().isoformat()
+
+    try:
+        if platform == "instagram":
+            # Fetch basic metrics for the just-published post
+            resp = req.get(
+                f"https://graph.facebook.com/v19.0/{platform_post_id}",
+                params={
+                    "fields": "like_count,comments_count,timestamp",
+                    "access_token": access_token
+                }
+            )
+            data = resp.json()
+            if "error" not in data:
+                metrics = {
+                    "likes": data.get("like_count", 0),
+                    "comments": data.get("comments_count", 0),
+                    "impressions": 0,
+                    "reach": 0,
+                    "shares": 0,
+                    "saves": 0,
+                }
+                _upsert_analytics_record(user_id, social_account_id, platform, today, metrics)
+                logger.info(f"[Analytics] Recorded initial IG metrics for post {platform_post_id}")
+
+        elif platform == "facebook":
+            # Facebook post metrics
+            resp = req.get(
+                f"https://graph.facebook.com/v19.0/{platform_post_id}",
+                params={
+                    "fields": "likes.limit(0).summary(true),comments.limit(0).summary(true),shares",
+                    "access_token": access_token
+                }
+            )
+            data = resp.json()
+            if "error" not in data:
+                metrics = {
+                    "likes": data.get("likes", {}).get("summary", {}).get("total_count", 0),
+                    "comments": data.get("comments", {}).get("summary", {}).get("total_count", 0),
+                    "shares": data.get("shares", {}).get("count", 0),
+                    "impressions": 0,
+                    "reach": 0,
+                    "saves": 0,
+                }
+                _upsert_analytics_record(user_id, social_account_id, platform, today, metrics)
+                logger.info(f"[Analytics] Recorded initial FB metrics for post {platform_post_id}")
+
+    except Exception as e:
+        logger.error(f"[Analytics] Failed to record post metrics: {e}")
+
+
+def _upsert_analytics_record(user_id, social_account_id, platform, metric_date, metrics):
+    """Insert or update an analytics record."""
+    from services.supabase_service import supabase
+
+    try:
+        existing = supabase.table("analytics") \
+            .select("id,likes,comments,shares,impressions,reach,saves") \
+            .eq("user_id", user_id) \
+            .eq("social_account_id", social_account_id) \
+            .eq("platform", platform) \
+            .eq("metric_date", metric_date) \
+            .execute()
+
+        if existing.data and len(existing.data) > 0:
+            row = existing.data[0]
+            supabase.table("analytics").update({
+                "likes": max(metrics.get("likes", 0), row.get("likes", 0)),
+                "comments": max(metrics.get("comments", 0), row.get("comments", 0)),
+                "shares": max(metrics.get("shares", 0), row.get("shares", 0)),
+                "impressions": max(metrics.get("impressions", 0), row.get("impressions", 0)),
+                "reach": max(metrics.get("reach", 0), row.get("reach", 0)),
+                "saves": max(metrics.get("saves", 0), row.get("saves", 0)),
+            }).eq("id", row["id"]).execute()
+        else:
+            supabase.table("analytics").insert({
+                "user_id": user_id,
+                "social_account_id": social_account_id,
+                "platform": platform,
+                "metric_date": metric_date,
+                **metrics
+            }).execute()
+    except Exception as e:
+        logger.error(f"[Analytics] Upsert failed: {e}")
+
+
+def refresh_all_analytics():
+    """
+    Periodic job: Fetches real engagement data from Instagram/Facebook
+    for all users who have connected accounts.
+    Runs every 6 hours via APScheduler.
+    """
+    import requests as req
+    from services.supabase_service import supabase
+
+    logger.info("[Analytics] Starting periodic analytics refresh...")
+
+    try:
+        # Get all active social accounts
+        accounts = supabase.table("social_accounts") \
+            .select("id,user_id,platform,account_id,page_id,access_token") \
+            .eq("is_active", True).execute()
+
+        total_updated = 0
+        for account in (accounts.data or []):
+            platform = account["platform"]
+            access_token = account["access_token"]
+            account_id = account["account_id"]
+            user_id = account["user_id"]
+            social_account_id = account["id"]
+
+            try:
+                if platform == "instagram":
+                    # Fetch recent media and aggregate
+                    media_resp = req.get(
+                        f"https://graph.facebook.com/v19.0/{account_id}/media",
+                        params={
+                            "fields": "id,timestamp,like_count,comments_count",
+                            "limit": 25,
+                            "access_token": access_token
+                        },
+                        timeout=15
+                    )
+                    media_data = media_resp.json()
+
+                    if "error" not in media_data:
+                        daily = {}
+                        for post in media_data.get("data", []):
+                            ts = post.get("timestamp", "")
+                            try:
+                                dt = datetime.fromisoformat(ts.replace("Z", "+00:00")).date().isoformat()
+                            except Exception:
+                                continue
+                            if dt not in daily:
+                                daily[dt] = {"likes": 0, "comments": 0, "shares": 0, "impressions": 0, "reach": 0, "saves": 0}
+                            daily[dt]["likes"] += post.get("like_count", 0)
+                            daily[dt]["comments"] += post.get("comments_count", 0)
+
+                        for date_key, metrics in daily.items():
+                            _upsert_analytics_record(user_id, social_account_id, "instagram", date_key, metrics)
+                            total_updated += 1
+
+                elif platform == "facebook":
+                    page_id = account.get("page_id") or account_id
+                    feed_resp = req.get(
+                        f"https://graph.facebook.com/v19.0/{page_id}/posts",
+                        params={
+                            "fields": "id,created_time,likes.limit(0).summary(true),comments.limit(0).summary(true),shares",
+                            "limit": 25,
+                            "access_token": access_token
+                        },
+                        timeout=15
+                    )
+                    feed_data = feed_resp.json()
+
+                    if "error" not in feed_data:
+                        daily = {}
+                        for post in feed_data.get("data", []):
+                            ts = post.get("created_time", "")
+                            try:
+                                dt = datetime.fromisoformat(ts.replace("Z", "+00:00")).date().isoformat()
+                            except Exception:
+                                continue
+                            if dt not in daily:
+                                daily[dt] = {"likes": 0, "comments": 0, "shares": 0, "impressions": 0, "reach": 0, "saves": 0}
+                            daily[dt]["likes"] += post.get("likes", {}).get("summary", {}).get("total_count", 0)
+                            daily[dt]["comments"] += post.get("comments", {}).get("summary", {}).get("total_count", 0)
+                            daily[dt]["shares"] += post.get("shares", {}).get("count", 0)
+
+                        for date_key, metrics in daily.items():
+                            _upsert_analytics_record(user_id, social_account_id, "facebook", date_key, metrics)
+                            total_updated += 1
+
+            except Exception as e:
+                logger.error(f"[Analytics] Error refreshing {platform} for user {user_id[:8]}: {e}")
+
+        logger.info(f"[Analytics] ✅ Periodic refresh complete: {total_updated} data points updated")
+
+    except Exception as e:
+        logger.error(f"[Analytics] Periodic refresh failed: {e}")
+
+
 def init_scheduler(app):
     """Initializes and starts the APScheduler with Flask app context."""
     if not scheduler.running:
@@ -216,5 +410,16 @@ def init_scheduler(app):
             max_instances=1,
             coalesce=True
         )
+        # Analytics refresh job — every 6 hours, fetches real engagement data
+        scheduler.add_job(
+            func=refresh_all_analytics,
+            trigger=IntervalTrigger(hours=6),
+            id="analytics_refresh",
+            name="Refresh Analytics from Graph API",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True
+        )
         scheduler.start()
-        logger.info("[Scheduler] APScheduler started — publish every 60s, cleanup every 1h")
+        logger.info("[Scheduler] APScheduler started — publish every 60s, cleanup every 1h, analytics every 6h")
+

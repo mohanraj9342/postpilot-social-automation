@@ -81,8 +81,9 @@ export const automationAPI = {
 
 // ── Analytics ─────────────────────────────────────────────
 export const analyticsAPI = {
-  getDashboard:  ()       => api.get('/analytics/dashboard'),
-  getEngagement: (params) => api.get('/analytics/engagement', { params }),
+  getDashboard:      ()       => api.get('/analytics/dashboard'),
+  getEngagement:     (params) => api.get('/analytics/engagement', { params }),
+  refreshAnalytics:  ()       => api.post('/analytics/refresh'),
 }
 
 // ── Notifications ──────────────────────────────────────────

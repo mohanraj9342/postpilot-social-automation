@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { analyticsAPI } from '../services/api'
-import { BarChart3, TrendingUp, Eye, Heart, MessageCircle, Share2 } from 'lucide-react'
+import { BarChart3, TrendingUp, Eye, Heart, MessageCircle, Share2, RefreshCw } from 'lucide-react'
 import { Spinner, StatCard } from '../components/UIComponents'
 import {
   AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid,
@@ -25,15 +25,31 @@ const CustomTooltip = ({ active, payload, label }) => {
 export default function AnalyticsPage() {
   const [data, setData]     = useState([])
   const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
   const [range, setRange]     = useState(30)
   const [platform, setPlatform] = useState('')
 
-  useEffect(() => {
+  const fetchData = () => {
     setLoading(true)
     analyticsAPI.getEngagement({ days: range, platform: platform || undefined })
       .then(r => setData(r.data || []))
       .finally(() => setLoading(false))
-  }, [range, platform])
+  }
+
+  useEffect(() => { fetchData() }, [range, platform])
+
+  const handleRefresh = async () => {
+    setRefreshing(true)
+    try {
+      await analyticsAPI.refreshAnalytics()
+      // Re-fetch data after refresh
+      await fetchData()
+    } catch (err) {
+      console.error('Refresh failed:', err)
+    } finally {
+      setRefreshing(false)
+    }
+  }
 
   const chartData = [...data].reverse().map(a => ({
     date: format(new Date(a.metric_date), 'MMM d'),
@@ -63,7 +79,16 @@ export default function AnalyticsPage() {
           </h1>
           <p className="page-subtitle">Track engagement across all your connected social accounts.</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2 items-center flex-wrap">
+          <button
+            onClick={handleRefresh}
+            disabled={refreshing}
+            className="btn-secondary flex items-center gap-2 text-xs"
+            title="Fetch real analytics from Instagram & Facebook"
+          >
+            <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+            {refreshing ? 'Refreshing...' : 'Refresh Data'}
+          </button>
           <select
             value={platform}
             onChange={e => setPlatform(e.target.value)}

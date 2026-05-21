@@ -1,10 +1,12 @@
 # ===================================================================
 # routes/webhooks.py — Instagram + Facebook + LinkedIn Webhooks (Phase 4)
+# Fixed: proper logging, correct ID matching, robust error handling
 # ===================================================================
 import hashlib
 import hmac
 import json
 import logging
+import traceback
 from flask import Blueprint, request, jsonify
 from config import Config
 from services.supabase_service import supabase
@@ -34,6 +36,35 @@ def verify_meta_signature(payload: bytes, signature: str) -> bool:
     return hmac.compare_digest(expected, signature)
 
 
+# ─────────────────────────────────────────────────────────────────
+# DEBUG ENDPOINT — test webhook connectivity
+# ─────────────────────────────────────────────────────────────────
+
+@webhooks_bp.route("/debug", methods=["GET"])
+def webhook_debug():
+    """Health check for webhook system."""
+    try:
+        # Count automation rules
+        rules = supabase.table("automation_rules") \
+            .select("id,rule_name,trigger_type,is_active,trigger_keywords,social_account_id", count="exact") \
+            .eq("is_active", True).execute()
+
+        # Count social accounts
+        accounts = supabase.table("social_accounts") \
+            .select("id,platform,account_id,page_id,account_name") \
+            .execute()
+
+        return jsonify({
+            "status": "ok",
+            "webhook_verify_token_set": bool(Config.INSTAGRAM_WEBHOOK_VERIFY_TOKEN),
+            "meta_app_secret_set": bool(Config.META_APP_SECRET),
+            "active_rules": rules.count or 0,
+            "rules": rules.data or [],
+            "connected_accounts": accounts.data or [],
+        }), 200
+    except Exception as e:
+        return jsonify({"status": "error", "error": str(e)}), 500
+
 
 # ─────────────────────────────────────────────────────────────────
 # INSTAGRAM WEBHOOK
@@ -46,8 +77,12 @@ def instagram_verify():
     token = request.args.get("hub.verify_token")
     challenge = request.args.get("hub.challenge")
 
+    logger.info(f"[Webhook] Instagram verify: mode={mode}, token_match={token == Config.INSTAGRAM_WEBHOOK_VERIFY_TOKEN}")
+
     if mode == "subscribe" and token == Config.INSTAGRAM_WEBHOOK_VERIFY_TOKEN:
+        logger.info("[Webhook] ✅ Instagram webhook verification successful")
         return challenge, 200
+    logger.warning(f"[Webhook] ❌ Instagram verify failed: mode={mode}, token={token}")
     return "Forbidden", 403
 
 
@@ -55,136 +90,277 @@ def instagram_verify():
 def instagram_webhook():
     """Handles incoming Instagram webhook events (comments, DMs, mentions)."""
     signature = request.headers.get("X-Hub-Signature-256", "")
-    if not verify_meta_signature(request.data, signature):
+    raw_body = request.data
+
+    logger.info(f"[Webhook] 📩 Instagram webhook received, body size: {len(raw_body)} bytes")
+
+    if not verify_meta_signature(raw_body, signature):
+        logger.warning("[Webhook] ❌ Invalid signature — rejecting")
         return "Invalid signature", 403
 
     data = request.get_json()
+    logger.info(f"[Webhook] Instagram payload: {json.dumps(data, indent=2)[:2000]}")
 
     for entry in (data.get("entry") or []):
-        page_id = entry.get("id")
+        ig_account_id = entry.get("id")
+        logger.info(f"[Webhook] Processing entry for IG account: {ig_account_id}")
+
+        # Handle changes (comments, mentions)
         for change in (entry.get("changes") or []):
             field = change.get("field")
             value = change.get("value", {})
+            logger.info(f"[Webhook] Field: {field}, Value keys: {list(value.keys())}")
 
             if field == "comments":
-                _handle_instagram_comment(page_id, value)
+                logger.info(f"[Webhook] 💬 Comment received: '{value.get('text', '')[:100]}'")
+                _handle_instagram_comment(ig_account_id, value)
 
-            elif field == "messages":
-                _handle_instagram_dm(page_id, value)
+            elif field == "mentions":
+                logger.info(f"[Webhook] 📢 Mention received")
+                # Mentions can be handled similarly to comments
+                _handle_instagram_comment(ig_account_id, value)
+
+        # Handle messaging events (DMs) — these come in a different format
+        for messaging_event in (entry.get("messaging") or []):
+            logger.info(f"[Webhook] 📨 DM event received")
+            _handle_instagram_dm(ig_account_id, messaging_event)
+
+        # Also check for "messages" in changes (some webhook formats)
+        for change in (entry.get("changes") or []):
+            if change.get("field") == "messages":
+                logger.info(f"[Webhook] 📨 DM via changes format")
+                _handle_instagram_dm(ig_account_id, change.get("value", {}))
 
     return jsonify({"status": "ok"}), 200
 
 
-def _handle_instagram_comment(page_id: str, value: dict):
+def _find_social_account(identifier: str, platform: str):
+    """
+    Finds a social account by account_id OR page_id.
+    Instagram webhooks send the IG Business Account ID.
+    We try account_id first, then page_id as fallback.
+    """
+    # Try by account_id first (primary match)
+    try:
+        result = supabase.table("social_accounts") \
+            .select("*") \
+            .eq("account_id", identifier) \
+            .eq("platform", platform) \
+            .execute()
+
+        if result.data and len(result.data) > 0:
+            account = result.data[0]
+            logger.info(f"[Webhook] ✅ Found {platform} account by account_id: {account.get('account_name')}")
+            return account
+    except Exception as e:
+        logger.error(f"[Webhook] Error querying by account_id: {e}")
+
+    # Fallback: try by page_id
+    try:
+        result = supabase.table("social_accounts") \
+            .select("*") \
+            .eq("page_id", identifier) \
+            .eq("platform", platform) \
+            .execute()
+
+        if result.data and len(result.data) > 0:
+            account = result.data[0]
+            logger.info(f"[Webhook] ✅ Found {platform} account by page_id: {account.get('account_name')}")
+            return account
+    except Exception as e:
+        logger.error(f"[Webhook] Error querying by page_id: {e}")
+
+    # Last resort: try any platform match for this identifier
+    try:
+        result = supabase.table("social_accounts") \
+            .select("*") \
+            .or_(f"account_id.eq.{identifier},page_id.eq.{identifier}") \
+            .execute()
+
+        if result.data and len(result.data) > 0:
+            account = result.data[0]
+            logger.info(f"[Webhook] ✅ Found account by fallback (any platform): {account.get('account_name')} ({account.get('platform')})")
+            return account
+    except Exception as e:
+        logger.error(f"[Webhook] Error in fallback query: {e}")
+
+    logger.warning(f"[Webhook] ❌ No social account found for identifier: {identifier} (platform: {platform})")
+    return None
+
+
+def _handle_instagram_comment(ig_account_id: str, value: dict):
     """Processes a new Instagram comment against automation rules."""
     comment_id = value.get("id")
     comment_text = value.get("text", "")
-    media_id = value.get("media", {}).get("id")
+    media_id = value.get("media", {}).get("id") if isinstance(value.get("media"), dict) else value.get("media_id")
     from_user = value.get("from", {})
 
-    # Find the social account by page_id
-    account = supabase.table("social_accounts") \
-        .select("*, users(id)") \
-        .eq("account_id", page_id).eq("platform", "instagram").single().execute()
+    logger.info(f"[Webhook] Processing IG comment: id={comment_id}, text='{comment_text[:80]}', from={from_user}")
 
-    if not account.data:
+    # Find the social account
+    account = _find_social_account(ig_account_id, "instagram")
+    if not account:
+        logger.warning(f"[Webhook] ❌ No Instagram account found for ID: {ig_account_id}")
         return
 
-    user_id = account.data["users"]["id"]
-    access_token = account.data["access_token"]
-    account_row_id = account.data["id"]
+    user_id = account["user_id"]
+    access_token = account["access_token"]
+    account_row_id = account["id"]
+
+    logger.info(f"[Webhook] Found account: {account.get('account_name')}, user_id: {user_id[:8]}...")
 
     # Check automation rules
-    rules = supabase.table("automation_rules") \
-        .select("*") \
-        .eq("user_id", user_id) \
-        .eq("social_account_id", account_row_id) \
-        .eq("trigger_type", "comment_keyword") \
-        .eq("is_active", True).execute()
+    try:
+        rules = supabase.table("automation_rules") \
+            .select("*") \
+            .eq("user_id", user_id) \
+            .eq("social_account_id", account_row_id) \
+            .eq("trigger_type", "comment_keyword") \
+            .eq("is_active", True).execute()
+
+        logger.info(f"[Webhook] Found {len(rules.data or [])} active comment_keyword rules")
+    except Exception as e:
+        logger.error(f"[Webhook] ❌ Failed to fetch rules: {e}")
+        return
 
     for rule in (rules.data or []):
-        keywords = [k.lower() for k in (rule.get("trigger_keywords") or [])]
-        if any(kw in comment_text.lower() for kw in keywords):
+        keywords = [k.lower().strip() for k in (rule.get("trigger_keywords") or []) if k.strip()]
+        comment_lower = comment_text.lower()
+        logger.info(f"[Webhook] Checking rule '{rule['rule_name']}' keywords: {keywords} against: '{comment_lower[:60]}'")
+
+        if any(kw in comment_lower for kw in keywords):
+            logger.info(f"[Webhook] ✅ MATCH! Rule '{rule['rule_name']}' triggered by keyword in: '{comment_text[:60]}'")
+
             # Generate reply
+            reply_text = ""
             if rule.get("use_ai_reply"):
+                logger.info("[Webhook] Generating AI reply...")
                 ai = generate_comment_reply(comment_text)
-                reply_text = ai["data"]["reply"] if ai["success"] else rule.get("reply_template", "")
+                if ai["success"]:
+                    reply_text = ai["data"]["reply"]
+                    logger.info(f"[Webhook] AI reply generated: '{reply_text[:60]}'")
+                else:
+                    reply_text = rule.get("reply_template", "")
+                    logger.warning(f"[Webhook] AI failed, using template: '{reply_text[:60]}'")
             else:
                 reply_text = rule.get("reply_template", "")
+                logger.info(f"[Webhook] Using template reply: '{reply_text[:60]}'")
 
-            if reply_text:
-                reply_to_comment(comment_id, access_token, reply_text)
+            # Send comment reply
+            if reply_text and comment_id:
+                logger.info(f"[Webhook] Sending comment reply to {comment_id}...")
+                reply_result = reply_to_comment(comment_id, access_token, reply_text)
+                logger.info(f"[Webhook] Comment reply result: {reply_result}")
 
             # Send DM if action requires it
             if rule.get("action_type") in ["send_dm", "both"]:
-                dm_text = rule.get("dm_template") or f"Hi! Thanks for your comment. {reply_text}"
-                send_instagram_dm(page_id, access_token, from_user.get("id"), dm_text)
+                from_id = from_user.get("id")
+                if from_id:
+                    dm_text = rule.get("dm_template") or f"Hi! Thanks for your comment. {reply_text}"
+                    page_id = account.get("page_id") or ig_account_id
+                    logger.info(f"[Webhook] Sending DM to {from_id} via page {page_id}...")
+                    dm_result = send_instagram_dm(page_id, access_token, from_id, dm_text)
+                    logger.info(f"[Webhook] DM result: {dm_result}")
+                else:
+                    logger.warning("[Webhook] Cannot send DM — no from.id in webhook payload")
 
             # Update rule trigger count
-            supabase.table("automation_rules").update({
-                "trigger_count": (rule.get("trigger_count") or 0) + 1
-            }).eq("id", rule["id"]).execute()
+            try:
+                supabase.table("automation_rules").update({
+                    "trigger_count": (rule.get("trigger_count") or 0) + 1
+                }).eq("id", rule["id"]).execute()
+                logger.info(f"[Webhook] Updated trigger count for rule '{rule['rule_name']}'")
+            except Exception as e:
+                logger.error(f"[Webhook] Failed to update trigger count: {e}")
 
             # Send notification
-            supabase.table("notifications").insert({
-                "user_id": user_id, "type": "automation_trigger",
-                "title": f"Automation Rule Triggered: {rule['rule_name']}",
-                "message": f"Replied to comment: \"{comment_text[:60]}...\""
-            }).execute()
-            break
+            try:
+                supabase.table("notifications").insert({
+                    "user_id": user_id, "type": "automation_trigger",
+                    "title": f"Automation Rule Triggered: {rule['rule_name']}",
+                    "message": f"Replied to comment: \"{comment_text[:60]}...\""
+                }).execute()
+            except Exception as e:
+                logger.error(f"[Webhook] Failed to send notification: {e}")
+
+            break  # Only trigger the first matching rule
+        else:
+            logger.info(f"[Webhook] No keyword match for rule '{rule['rule_name']}'")
+
+    if not (rules.data or []):
+        logger.info(f"[Webhook] No active rules found for this account — comment ignored")
 
 
-def _handle_instagram_dm(page_id: str, value: dict):
+def _handle_instagram_dm(ig_account_id: str, value: dict):
     """Saves incoming DM and optionally auto-replies."""
     sender = value.get("sender", {})
     message = value.get("message", {})
-    message_text = message.get("text", "")
+    message_text = message.get("text", "") if isinstance(message, dict) else ""
+
+    # Some webhook formats put text directly in the value
+    if not message_text:
+        message_text = value.get("text", "")
 
     if not message_text:
+        logger.info("[Webhook] DM received but no text content — skipping")
         return
+
+    logger.info(f"[Webhook] 📨 Processing DM: from={sender}, text='{message_text[:80]}'")
 
     # Find account
-    account = supabase.table("social_accounts") \
-        .select("*, users(id)") \
-        .eq("account_id", page_id).eq("platform", "instagram").single().execute()
-
-    if not account.data:
+    account = _find_social_account(ig_account_id, "instagram")
+    if not account:
+        logger.warning(f"[Webhook] ❌ No Instagram account found for DM, ID: {ig_account_id}")
         return
 
-    user_id = account.data["users"]["id"]
-    account_row_id = account.data["id"]
+    user_id = account["user_id"]
+    account_row_id = account["id"]
 
     # Save DM to database
-    dm_result = supabase.table("dm_messages").insert({
-        "user_id": user_id,
-        "social_account_id": account_row_id,
-        "platform": "instagram",
-        "thread_id": value.get("thread_id"),
-        "sender_id": sender.get("id"),
-        "sender_name": sender.get("name"),
-        "message_text": message_text,
-    }).execute()
+    try:
+        dm_result = supabase.table("dm_messages").insert({
+            "user_id": user_id,
+            "social_account_id": account_row_id,
+            "platform": "instagram",
+            "thread_id": value.get("thread_id"),
+            "sender_id": sender.get("id", "unknown"),
+            "sender_name": sender.get("name", sender.get("username", "Unknown")),
+            "message_text": message_text,
+        }).execute()
 
-    dm_id = dm_result.data[0]["id"] if dm_result.data else None
+        dm_id = dm_result.data[0]["id"] if dm_result.data else None
+        logger.info(f"[Webhook] ✅ DM saved to database: {dm_id}")
+    except Exception as e:
+        logger.error(f"[Webhook] ❌ Failed to save DM: {e}")
+        dm_id = None
 
     # Notify user of new DM
-    supabase.table("notifications").insert({
-        "user_id": user_id, "type": "new_dm",
-        "title": "New DM Received 📩",
-        "message": f"{sender.get('name', 'Someone')} sent: \"{message_text[:80]}\"",
-        "related_id": dm_id, "related_type": "dm"
-    }).execute()
+    try:
+        supabase.table("notifications").insert({
+            "user_id": user_id, "type": "new_dm",
+            "title": "New DM Received 📩",
+            "message": f"{sender.get('name', 'Someone')} sent: \"{message_text[:80]}\"",
+            "related_id": dm_id, "related_type": "dm"
+        }).execute()
+    except Exception as e:
+        logger.error(f"[Webhook] Failed to create DM notification: {e}")
 
     # Check for keyword-based DM rules
-    rules = supabase.table("automation_rules") \
-        .select("*") \
-        .eq("user_id", user_id) \
-        .eq("social_account_id", account_row_id) \
-        .eq("trigger_type", "dm_keyword").eq("is_active", True).execute()
+    try:
+        rules = supabase.table("automation_rules") \
+            .select("*") \
+            .eq("user_id", user_id) \
+            .eq("social_account_id", account_row_id) \
+            .eq("trigger_type", "dm_keyword").eq("is_active", True).execute()
+    except Exception as e:
+        logger.error(f"[Webhook] Failed to fetch DM rules: {e}")
+        return
 
     for rule in (rules.data or []):
-        keywords = [k.lower() for k in (rule.get("trigger_keywords") or [])]
+        keywords = [k.lower().strip() for k in (rule.get("trigger_keywords") or []) if k.strip()]
         if any(kw in message_text.lower() for kw in keywords):
+            logger.info(f"[Webhook] ✅ DM rule matched: '{rule['rule_name']}'")
+
             if rule.get("use_ai_reply"):
                 ai = generate_dm_reply(message_text)
                 reply = ai["data"]["reply"] if ai["success"] else rule.get("dm_template", "")
@@ -192,7 +368,10 @@ def _handle_instagram_dm(page_id: str, value: dict):
                 reply = rule.get("dm_template", "")
 
             if reply:
-                send_instagram_dm(page_id, account.data["access_token"], sender["id"], reply)
+                page_id = account.get("page_id") or ig_account_id
+                dm_send_result = send_instagram_dm(page_id, account["access_token"], sender.get("id"), reply)
+                logger.info(f"[Webhook] DM auto-reply result: {dm_send_result}")
+
                 if dm_id:
                     supabase.table("dm_messages").update({
                         "ai_reply": reply,
@@ -210,7 +389,11 @@ def facebook_verify():
     mode = request.args.get("hub.mode")
     token = request.args.get("hub.verify_token")
     challenge = request.args.get("hub.challenge")
+
+    logger.info(f"[Webhook] Facebook verify: mode={mode}")
+
     if mode == "subscribe" and token == Config.INSTAGRAM_WEBHOOK_VERIFY_TOKEN:
+        logger.info("[Webhook] ✅ Facebook webhook verification successful")
         return challenge, 200
     return "Forbidden", 403
 
@@ -220,9 +403,12 @@ def facebook_webhook():
     """Handles Facebook Page comment/message events."""
     signature = request.headers.get("X-Hub-Signature-256", "")
     if not verify_meta_signature(request.data, signature):
+        logger.warning("[Webhook] ❌ Facebook webhook: invalid signature")
         return "Invalid signature", 403
 
     data = request.get_json()
+    logger.info(f"[Webhook] 📩 Facebook webhook: {json.dumps(data, indent=2)[:2000]}")
+
     for entry in (data.get("entry") or []):
         for change in (entry.get("changes") or []):
             field = change.get("field")
@@ -240,24 +426,26 @@ def _handle_facebook_comment(page_id: str, value: dict):
     comment_id = value.get("comment_id")
     comment_text = value.get("message", "")
 
-    account = supabase.table("social_accounts") \
-        .select("*, users(id)") \
-        .eq("page_id", page_id).eq("platform", "facebook").single().execute()
+    logger.info(f"[Webhook] FB comment: page={page_id}, text='{comment_text[:80]}'")
 
-    if not account.data:
+    account = _find_social_account(page_id, "facebook")
+    if not account:
+        logger.warning(f"[Webhook] ❌ No Facebook account found for page: {page_id}")
         return
 
-    user_id = account.data["users"]["id"]
-    access_token = account.data["access_token"]
-    account_row_id = account.data["id"]
+    user_id = account["user_id"]
+    access_token = account["access_token"]
+    account_row_id = account["id"]
 
     rules = supabase.table("automation_rules") \
         .select("*").eq("user_id", user_id).eq("social_account_id", account_row_id) \
         .eq("trigger_type", "comment_keyword").eq("is_active", True).execute()
 
     for rule in (rules.data or []):
-        keywords = [k.lower() for k in (rule.get("trigger_keywords") or [])]
+        keywords = [k.lower().strip() for k in (rule.get("trigger_keywords") or []) if k.strip()]
         if any(kw in comment_text.lower() for kw in keywords):
+            logger.info(f"[Webhook] ✅ FB rule matched: '{rule['rule_name']}'")
+
             if rule.get("use_ai_reply"):
                 ai = generate_comment_reply(comment_text)
                 reply_text = ai["data"]["reply"] if ai["success"] else rule.get("reply_template", "")
@@ -265,5 +453,15 @@ def _handle_facebook_comment(page_id: str, value: dict):
                 reply_text = rule.get("reply_template", "")
 
             if reply_text and comment_id:
-                reply_to_facebook_comment(comment_id, access_token, reply_text)
+                result = reply_to_facebook_comment(comment_id, access_token, reply_text)
+                logger.info(f"[Webhook] FB reply result: {result}")
+
+            # Update trigger count
+            try:
+                supabase.table("automation_rules").update({
+                    "trigger_count": (rule.get("trigger_count") or 0) + 1
+                }).eq("id", rule["id"]).execute()
+            except Exception as e:
+                logger.error(f"[Webhook] Failed to update trigger count: {e}")
+
             break
