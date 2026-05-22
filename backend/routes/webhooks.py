@@ -88,13 +88,28 @@ def instagram_verify():
 
 @webhooks_bp.route("/instagram", methods=["POST"])
 def instagram_webhook():
-    """Handles incoming Instagram webhook events (comments, DMs, mentions)."""
+    """
+    Receives webhook events from Meta (Instagram & Facebook).
+    Must return 200 OK within 20 seconds.
+    """
+    payload = request.data
     signature = request.headers.get("X-Hub-Signature-256", "")
-    raw_body = request.data
+    
+    # Log EVERYTHING to DB immediately to prove Meta is hitting us
+    try:
+        supabase.table("api_logs").insert({
+            "endpoint": "/api/webhooks/instagram",
+            "method": "POST",
+            "status_code": 0,
+            "error_message": str(request.json)[:1000] if request.is_json else str(payload)[:1000]
+        }).execute()
+    except Exception as e:
+        logger.error(f"Failed to log to api_logs: {e}")
 
-    logger.info(f"[Webhook] 📩 Instagram webhook received, body size: {len(raw_body)} bytes")
+    logger.info(f"========== INCOMING WEBHOOK ==========")
+    logger.info(f"[Webhook] 📩 Instagram webhook received, body size: {len(payload)} bytes")
 
-    if not verify_meta_signature(raw_body, signature):
+    if not verify_meta_signature(payload, signature):
         logger.warning("[Webhook] ❌ Invalid signature — rejecting")
         return "Invalid signature", 403
 
