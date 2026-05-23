@@ -72,6 +72,7 @@ def build_oauth_url(user_id: str) -> str:
         "scope":         ",".join(PERMISSIONS),
         "response_type": "code",
         "state":         state,
+        "auth_type":     "rerequest",
     }
     # urlencode() properly percent-encodes redirect_uri, scope, and JWT state
     return f"{OAUTH_BASE}?{urlencode(params)}"
