@@ -176,6 +176,40 @@ def send_instagram_dm(page_id: str, access_token: str, recipient_id: str, messag
         return {"success": False, "error": str(e)}
 
 
+def send_instagram_dm_via_comment(page_id: str, access_token: str, comment_id: str, message: str) -> dict:
+    """Sends a DM as a private reply to a specific Instagram comment.
+    
+    Using comment_id as the recipient bypasses the 24-hour messaging window,
+    allowing DMs to any commenter without requiring an existing conversation.
+    The access_token must be the Facebook Page access token.
+    """
+    import logging
+    logger = logging.getLogger(__name__)
+    
+    try:
+        logger.info(f"[DM] Sending DM via comment_id={comment_id} through page {page_id}")
+        resp = requests.post(
+            f"{GRAPH_API_BASE}/{page_id}/messages",
+            headers={"Content-Type": "application/json"},
+            json={
+                "recipient": {"comment_id": comment_id},
+                "message": {"text": message},
+                "access_token": access_token
+            }
+        )
+        data = resp.json()
+        logger.info(f"[DM] Response: {data}")
+        
+        if "error" in data:
+            logger.error(f"[DM] Failed: {data['error']['message']}")
+            return {"success": False, "error": data["error"]["message"]}
+        
+        return {"success": True, "message_id": data.get("message_id"), "recipient_id": data.get("recipient_id")}
+    except Exception as e:
+        logger.error(f"[DM] Exception: {e}")
+        return {"success": False, "error": str(e)}
+
+
 def get_instagram_insights(account_id: str, access_token: str) -> dict:
     """Fetches account insights (followers, impressions, reach)."""
     try:
