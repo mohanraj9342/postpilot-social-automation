@@ -143,23 +143,54 @@ def reply_to_comment(comment_id: str, access_token: str, message: str) -> dict:
 
 
 def send_instagram_dm(page_id: str, access_token: str, recipient_id: str, message: str) -> dict:
-    """Sends a DM via the Instagram Messaging API (requires pages_messaging permission)."""
+    """Sends a DM via the Instagram Messaging API (requires pages_messaging permission).
+    
+    Uses MESSAGE_TAG with HUMAN_AGENT to bypass the 24-hour messaging window,
+    allowing DMs to be sent in response to comments even if the user hasn't
+    messaged the page recently.
+    """
+    import logging
+    logger = logging.getLogger(__name__)
+    
+    # Try with HUMAN_AGENT tag first (bypasses 24-hour window)
     try:
+        logger.info(f"[DM] Sending DM to {recipient_id} via page {page_id}")
         resp = requests.post(
             f"{GRAPH_API_BASE}/{page_id}/messages",
             headers={"Content-Type": "application/json"},
             json={
                 "recipient": {"id": recipient_id},
                 "message": {"text": message},
-                "messaging_type": "RESPONSE",
+                "messaging_type": "MESSAGE_TAG",
+                "tag": "HUMAN_AGENT",
                 "access_token": access_token
             }
         )
         data = resp.json()
+        logger.info(f"[DM] Response: {data}")
+        
         if "error" in data:
-            return {"success": False, "error": data["error"]["message"]}
+            # If HUMAN_AGENT tag fails, try as UPDATE
+            logger.warning(f"[DM] HUMAN_AGENT failed: {data['error']['message']}, trying UPDATE...")
+            resp2 = requests.post(
+                f"{GRAPH_API_BASE}/{page_id}/messages",
+                headers={"Content-Type": "application/json"},
+                json={
+                    "recipient": {"id": recipient_id},
+                    "message": {"text": message},
+                    "messaging_type": "UPDATE",
+                    "access_token": access_token
+                }
+            )
+            data2 = resp2.json()
+            logger.info(f"[DM] UPDATE Response: {data2}")
+            if "error" in data2:
+                return {"success": False, "error": data2["error"]["message"]}
+            return {"success": True, "message_id": data2.get("message_id")}
+        
         return {"success": True, "message_id": data.get("message_id")}
     except Exception as e:
+        logger.error(f"[DM] Exception: {e}")
         return {"success": False, "error": str(e)}
 
 

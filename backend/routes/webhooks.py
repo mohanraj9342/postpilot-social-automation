@@ -273,8 +273,25 @@ def _handle_instagram_comment(ig_account_id: str, value: dict):
                 if from_id:
                     dm_text = rule.get("dm_template") or f"Hi! Thanks for your comment. {reply_text}"
                     page_id = account.get("page_id") or ig_account_id
+                    
+                    # Instagram DMs must be sent using the Facebook Page access token, not the IG token
+                    page_access_token = access_token  # default fallback
+                    try:
+                        fb_account = supabase.table("social_accounts") \
+                            .select("access_token") \
+                            .eq("page_id", page_id) \
+                            .eq("platform", "facebook") \
+                            .execute()
+                        if fb_account.data and len(fb_account.data) > 0:
+                            page_access_token = fb_account.data[0]["access_token"]
+                            logger.info(f"[Webhook] Using Facebook Page token for DM")
+                        else:
+                            logger.warning(f"[Webhook] No Facebook account found for page {page_id}, using IG token")
+                    except Exception as e:
+                        logger.error(f"[Webhook] Error fetching FB page token: {e}")
+                    
                     logger.info(f"[Webhook] Sending DM to {from_id} via page {page_id}...")
-                    dm_result = send_instagram_dm(page_id, access_token, from_id, dm_text)
+                    dm_result = send_instagram_dm(page_id, page_access_token, from_id, dm_text)
                     logger.info(f"[Webhook] DM result: {dm_result}")
                 else:
                     logger.warning("[Webhook] Cannot send DM — no from.id in webhook payload")
