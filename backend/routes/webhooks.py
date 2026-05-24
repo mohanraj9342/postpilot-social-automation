@@ -269,8 +269,10 @@ def _handle_instagram_comment(ig_account_id: str, value: dict):
 
             # Send DM if action requires it
             if rule.get("action_type") in ["send_dm", "both"]:
-                from_id = from_user.get("id")
-                if from_id:
+                # Instagram DMs require the Instagram-Scoped User ID (IGSID)
+                # This comes from from.self_ig_scoped_id in the webhook payload, NOT from.id
+                dm_recipient_id = from_user.get("self_ig_scoped_id") or from_user.get("id")
+                if dm_recipient_id:
                     dm_text = rule.get("dm_template") or f"Hi! Thanks for your comment. {reply_text}"
                     page_id = account.get("page_id") or ig_account_id
                     
@@ -290,11 +292,11 @@ def _handle_instagram_comment(ig_account_id: str, value: dict):
                     except Exception as e:
                         logger.error(f"[Webhook] Error fetching FB page token: {e}")
                     
-                    logger.info(f"[Webhook] Sending DM to {from_id} via page {page_id}...")
-                    dm_result = send_instagram_dm(page_id, page_access_token, from_id, dm_text)
+                    logger.info(f"[Webhook] Sending DM to IGSID={dm_recipient_id} via page {page_id}...")
+                    dm_result = send_instagram_dm(page_id, page_access_token, dm_recipient_id, dm_text)
                     logger.info(f"[Webhook] DM result: {dm_result}")
                 else:
-                    logger.warning("[Webhook] Cannot send DM — no from.id in webhook payload")
+                    logger.warning("[Webhook] Cannot send DM — no self_ig_scoped_id or from.id in webhook payload")
 
             # Update rule trigger count
             try:
