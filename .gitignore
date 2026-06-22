@@ -82,3 +82,11 @@ frontend/node_env/
 # ── Sensitive Documents ───────────────────────────────────────────
 improtant/
 *.pdf
+
+# ── Presentation files ───────────────────────────────────────────
+*.pptx
+
+# ── Local images (not needed in repo) ────────────────────────────
+abc.png
+cgs.jpg
+resized-cgs.jpg
