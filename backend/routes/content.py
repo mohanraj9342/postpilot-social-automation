@@ -12,7 +12,7 @@ content_bp = Blueprint("content", __name__)
 @content_bp.route("/generate", methods=["POST"])
 @require_auth
 def generate_content():
-    """Generate AI social media content using Gemini."""
+    """Generate AI social media content using PostPilot AI."""
     data = request.get_json()
     valid, err = validate_required_fields(data, ["topic", "platform"])
     if not valid:

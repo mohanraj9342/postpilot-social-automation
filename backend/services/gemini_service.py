@@ -33,7 +33,7 @@ GEMINI_MODELS = [
 def _call_groq(prompt: str) -> str:
     """Calls Groq API — fast, free, no regional/IP restrictions."""
     if not _GROQ_KEY:
-        raise Exception("GROQ_API_KEY not configured")
+        raise Exception("AI provider not configured")
 
     first_error = None
     for model in GROQ_MODELS:
@@ -65,11 +65,11 @@ def _call_groq(prompt: str) -> str:
             logger.warning(f"[Groq] ❌ {model}: {code} — {msg}")
 
             if first_error is None:
-                first_error = Exception(f"Groq {model}: {code} {msg}")
+                first_error = Exception(f"AI generation error: {code} {msg}")
 
             if code in (429, 503, 500):
                 continue   # try next model
-            raise Exception(f"Groq error: {code} {msg}")
+            raise Exception(f"AI generation error: {code} {msg}")
 
         except http.exceptions.RequestException as e:
             logger.warning(f"[Groq] 🔌 Network error on {model}: {e}")
@@ -77,13 +77,13 @@ def _call_groq(prompt: str) -> str:
                 first_error = e
             continue
 
-    raise first_error or Exception("All Groq models failed")
+    raise first_error or Exception("AI content generation temporarily unavailable")
 
 
 def _call_gemini(prompt: str) -> str:
     """Calls Gemini v1beta REST API — used as fallback if Groq fails."""
     if not _GEMINI_KEY:
-        raise Exception("GEMINI_API_KEY not configured")
+        raise Exception("Fallback AI provider not configured")
 
     first_error = None
     for model in GEMINI_MODELS:
@@ -108,7 +108,7 @@ def _call_gemini(prompt: str) -> str:
                     if parts:
                         logger.info(f"[Gemini] ✅ Success with {model}")
                         return parts[0].get("text", "").strip()
-                raise Exception("Empty response from Gemini")
+                raise Exception("AI returned an empty response")
 
             err    = data.get("error", {})
             code   = err.get("code", resp.status_code)
@@ -117,7 +117,7 @@ def _call_gemini(prompt: str) -> str:
             logger.warning(f"[Gemini] ❌ {model}: {code} {status} — {msg}")
 
             if first_error is None:
-                first_error = Exception(f"Gemini {model}: {code} {status}: {msg}")
+                first_error = Exception(f"AI generation error: {code} {status}: {msg}")
 
             if code in (404, 429, 400, 503):
                 continue
@@ -128,7 +128,7 @@ def _call_gemini(prompt: str) -> str:
                 first_error = e
             continue
 
-    raise first_error or Exception("All Gemini models failed")
+    raise first_error or Exception("AI content generation temporarily unavailable")
 
 
 def _call_ai(prompt: str) -> str:
@@ -148,9 +148,9 @@ def _call_ai(prompt: str) -> str:
         try:
             return _call_gemini(prompt)
         except Exception as e:
-            raise Exception(f"All AI providers failed. Groq: check GROQ_API_KEY. Gemini: {e}")
+            raise Exception(f"PostPilot AI is temporarily unavailable. Please try again later.")
 
-    raise Exception("No AI provider configured. Set GROQ_API_KEY in environment variables.")
+    raise Exception("PostPilot AI is not configured. Please contact support.")
 
 
 def _parse_json(raw: str) -> dict:
