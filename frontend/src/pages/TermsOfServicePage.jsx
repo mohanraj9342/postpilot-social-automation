@@ -75,7 +75,7 @@ export default function TermsOfServicePage() {
 
           <h2 style={{ color: '#f1f5f9', fontSize: '1.3rem', marginTop: '2rem' }}>6. AI-Generated Content</h2>
           <p>
-            PostPilot uses Google Gemini AI to help generate social media content suggestions.
+            PostPilot uses AI to help generate social media content suggestions.
             AI-generated content is provided as a creative starting point only. You are solely responsible
             for reviewing, editing, and approving all content before it is published to your social media accounts.
             PostPilot makes no warranty about the accuracy, appropriateness, or originality of AI-generated content.

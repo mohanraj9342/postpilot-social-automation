@@ -59,7 +59,7 @@ export default function PrivacyPolicyPage() {
           <p>We integrate with the following third-party services:</p>
           <ul style={{ paddingLeft: '1.5rem' }}>
             <li><strong>Meta (Facebook/Instagram):</strong> For social media account management and posting.</li>
-            <li><strong>Google Gemini AI:</strong> For AI-powered content generation.</li>
+            <li><strong>AI Services:</strong> For AI-powered content generation.</li>
             <li><strong>Supabase:</strong> For authentication and data storage.</li>
           </ul>
 

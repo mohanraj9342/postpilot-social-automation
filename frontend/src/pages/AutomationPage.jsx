@@ -194,7 +194,7 @@ export default function AutomationPage() {
           <div className="flex items-center gap-3 p-3 rounded-xl bg-white/5 border border-white/10">
             <input type="checkbox" {...register('use_ai_reply')} id="use_ai" className="w-4 h-4 accent-brand-500" />
             <label htmlFor="use_ai" className="text-sm text-slate-300 cursor-pointer">
-              🤖 Use Gemini AI to generate replies (instead of template)
+              🤖 Use PostPilot AI to generate replies (instead of template)
             </label>
           </div>
 

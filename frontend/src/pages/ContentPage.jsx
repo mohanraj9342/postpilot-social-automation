@@ -173,7 +173,7 @@ export default function ContentPage() {
         <h1 className="page-title flex items-center gap-2">
           <Sparkles className="w-6 h-6 text-brand-400" /> AI Content Generator
         </h1>
-        <p className="page-subtitle">Let Gemini AI craft the perfect social media content for you.</p>
+        <p className="page-subtitle">Let PostPilot AI craft the perfect social media content for you.</p>
       </div>
 
       {/* Tab switcher */}
@@ -240,7 +240,7 @@ export default function ContentPage() {
               </div>
               <button type="submit" disabled={loading} className="btn-primary w-full justify-center py-3">
                 {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                {loading ? 'Generating with Gemini…' : 'Generate Content'}
+                {loading ? 'PostPilot is generating…' : 'Generate Content'}
               </button>
             </form>
           </div>
@@ -250,7 +250,7 @@ export default function ContentPage() {
             {loading && (
               <div className="glass-card flex flex-col items-center justify-center py-16 gap-4">
                 <Spinner size="lg" />
-                <p className="text-slate-400 text-sm">Gemini is crafting your content…</p>
+                <p className="text-slate-400 text-sm">PostPilot is crafting your content…</p>
               </div>
             )}
             {result && !loading && (

@@ -554,7 +554,7 @@ function SchedulerModal({ open, onClose, accounts, onScheduled }) {
         // History saving disabled — no Supabase storage used
       }
     } catch (err) {
-      toast(err.response?.data?.error || 'Generation failed. Check Gemini quota.', 'error')
+      toast(err.response?.data?.error || 'Content generation failed. Please try again.', 'error')
     } finally {
       setGenerating(false)
     }
@@ -666,7 +666,7 @@ function SchedulerModal({ open, onClose, accounts, onScheduled }) {
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               {step === 'generate'
-                ? 'Generate content with Gemini AI, then schedule it in one click'
+                ? 'Generate content with PostPilot AI, then schedule it in one click'
                 : 'Pick your account, date and time to publish'
               }
             </p>
@@ -745,7 +745,7 @@ function SchedulerModal({ open, onClose, accounts, onScheduled }) {
                     </div>
                     <button type="submit" disabled={generating} className="btn-primary w-full justify-center py-3">
                       {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                      {generating ? 'Generating with Gemini…' : 'Generate Content'}
+                      {generating ? 'PostPilot is generating…' : 'Generate Content'}
                     </button>
                   </form>
 
@@ -754,7 +754,7 @@ function SchedulerModal({ open, onClose, accounts, onScheduled }) {
                     {generating && (
                       <div className="flex flex-col items-center justify-center py-16 gap-3">
                         <Spinner size="lg" />
-                        <p className="text-slate-400 text-sm">Gemini is crafting your content…</p>
+                        <p className="text-slate-400 text-sm">PostPilot is crafting your content…</p>
                       </div>
                     )}
                     {!generating && !aiResult && (
