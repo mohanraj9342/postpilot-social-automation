@@ -19,13 +19,9 @@ EXTEND_URL   = "https://graph.facebook.com/oauth/access_token"
 PERMISSIONS  = [
     "pages_show_list",
     "pages_read_engagement",
-    "pages_manage_metadata",
     "pages_manage_posts",
-    "pages_messaging",
     "instagram_basic",
     "instagram_content_publish",
-    "instagram_manage_comments",
-    "instagram_manage_messages",
     "business_management",
     "public_profile",
 ]
