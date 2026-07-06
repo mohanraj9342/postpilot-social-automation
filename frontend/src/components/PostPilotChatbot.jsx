@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
-import { Bot, X, Send, Loader2, MessageCircle, Sparkles } from 'lucide-react'
+import { Bot, X, Send, Loader2, MessageCircle, Sparkles, Maximize2, Minimize2 } from 'lucide-react'
 import { chatbotAPI } from '../services/api'
 
 // ── Quick suggestion chips ─────────────────────────────────────────
@@ -103,6 +103,7 @@ function ChatMessage({ msg }) {
 export default function PostPilotChatbot() {
   const [isOpen, setIsOpen] = useState(false)
   const [isClosing, setIsClosing] = useState(false)
+  const [isExpanded, setIsExpanded] = useState(false)
   const [messages, setMessages] = useState([WELCOME_MESSAGE])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
@@ -217,11 +218,12 @@ export default function PostPilotChatbot() {
           id="postpilot-chatbot-window"
           className={`
             fixed bottom-24 right-6 z-50
-            w-[380px] max-w-[calc(100vw-2rem)] h-[520px] max-h-[calc(100vh-8rem)]
+            ${isExpanded ? 'w-[800px] h-[80vh]' : 'w-[380px] h-[520px]'} max-w-[calc(100vw-2rem)] max-h-[calc(100vh-8rem)]
             rounded-2xl overflow-hidden
             border border-white/10
             flex flex-col
             ${isClosing ? 'chatbot-window-exit' : 'chatbot-window-enter'}
+            transition-all duration-300 ease-in-out
           `}
           style={{
             background: 'linear-gradient(135deg, rgba(16,18,30,0.98) 0%, rgba(20,22,36,0.98) 100%)',
@@ -246,12 +248,22 @@ export default function PostPilotChatbot() {
                 <span className="text-[10px] text-slate-400">Always here to help</span>
               </div>
             </div>
-            <button
-              onClick={handleToggle}
-              className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 transition-all"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => setIsExpanded(!isExpanded)}
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 transition-all"
+                title={isExpanded ? "Collapse" : "Expand"}
+              >
+                {isExpanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+              </button>
+              <button
+                onClick={handleToggle}
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 transition-all"
+                title="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
           {/* ── Messages ──────────────────────────────────────────── */}
