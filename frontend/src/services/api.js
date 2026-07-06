@@ -144,4 +144,10 @@ export const twitterAPI = {
   disconnect:  (id) => api.delete(`/auth/twitter/disconnect/${id}`),
 }
 
+// ── Chatbot ────────────────────────────────────────────────
+export const chatbotAPI = {
+  sendMessage: (message, history = []) =>
+    api.post('/chatbot/message', { message, history }),
+}
+
 export default api

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { Outlet } from 'react-router-dom'
 import Sidebar from './Sidebar'
 import TopBar from './TopBar'
+import PostPilotChatbot from './PostPilotChatbot'
 
 export default function Layout() {
   const [sidebarOpen, setSidebarOpen] = useState(true)
@@ -36,6 +37,9 @@ export default function Layout() {
           </div>
         </main>
       </div>
+
+      {/* PostPilot AI Chatbot — floating on all protected pages */}
+      <PostPilotChatbot />
     </div>
   )
 }

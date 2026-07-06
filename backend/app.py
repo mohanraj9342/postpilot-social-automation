@@ -24,6 +24,7 @@ from routes.meta_oauth import meta_oauth_bp
 from routes.upload import upload_bp
 from routes.linkedin_oauth import linkedin_oauth_bp
 from routes.twitter_oauth import twitter_oauth_bp
+from routes.chatbot import chatbot_bp
 
 def create_app():
     app = Flask(__name__)
@@ -70,6 +71,7 @@ def create_app():
     app.register_blueprint(upload_bp,           url_prefix="/api/upload")
     app.register_blueprint(linkedin_oauth_bp,   url_prefix="/api/auth/linkedin")
     app.register_blueprint(twitter_oauth_bp,    url_prefix="/api/auth/twitter")
+    app.register_blueprint(chatbot_bp,           url_prefix="/api/chatbot")
 
     # ── Health Check ───────────────────────────────────────────────
     @app.route("/health")
