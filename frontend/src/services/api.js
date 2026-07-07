@@ -75,6 +75,7 @@ export const automationAPI = {
   updateRule:     (id, d)    => api.put(`/automation/rules/${id}`, d),
   deleteRule:     (id)       => api.delete(`/automation/rules/${id}`),
   getDMs:         (params)   => api.get('/automation/dms', { params }),
+  deleteDM:       (id)       => api.delete(`/automation/dms/${id}`),
   generateReply:  (id, d)    => api.post(`/automation/dms/${id}/generate-reply`, d),
   approveReply:   (id, d)    => api.post(`/automation/dms/${id}/approve-reply`, d),
 }

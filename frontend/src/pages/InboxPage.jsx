@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { automationAPI } from '../services/api'
 import { useToast } from '../context/NotificationContext'
-import { MessageSquare, Loader2, CheckCircle, Flag, Send, Bot } from 'lucide-react'
+import { MessageSquare, Loader2, CheckCircle, Flag, Send, Bot, Trash2 } from 'lucide-react'
 import { EmptyState, PlatformBadge, StatusBadge, Spinner, Modal } from '../components/UIComponents'
 import { format } from 'date-fns'
 
@@ -55,6 +55,19 @@ export default function InboxPage() {
     }
   }
 
+  async function deleteDM(e, dm) {
+    e.stopPropagation()
+    if (!confirm('Delete this message? This cannot be undone.')) return
+    try {
+      await automationAPI.deleteDM(dm.id)
+      setDMs(prev => prev.filter(d => d.id !== dm.id))
+      if (selected?.id === dm.id) setSelected(null)
+      toast('Message deleted', 'success')
+    } catch {
+      toast('Failed to delete message', 'error')
+    }
+  }
+
   const filtered = filterStatus === 'all' ? dms : dms.filter(d => d.ai_reply_status === filterStatus)
 
   return (
@@ -103,8 +116,15 @@ export default function InboxPage() {
                   <p className="text-sm text-slate-400 line-clamp-2">{dm.message_text}</p>
                   <p className="text-xs text-slate-600 mt-1">{format(new Date(dm.received_at), 'MMM d, h:mm a')}</p>
                 </div>
-                <div className="shrink-0">
+                <div className="shrink-0 flex items-center gap-2">
                   <StatusBadge status={dm.ai_reply_status || 'pending'} />
+                  <button
+                    onClick={(e) => deleteDM(e, dm)}
+                    className="p-1.5 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition-all"
+                    title="Delete message"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
                 </div>
               </div>
 

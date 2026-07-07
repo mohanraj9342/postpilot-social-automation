@@ -105,6 +105,17 @@ def get_dms():
         return jsonify({"error": "Failed to fetch DMs"}), 500
 
 
+@automation_bp.route("/dms/<dm_id>", methods=["DELETE"])
+@require_auth
+def delete_dm(dm_id):
+    """Delete a DM message."""
+    try:
+        supabase.table("dm_messages").delete().eq("id", dm_id).eq("user_id", request.user_id).execute()
+        return jsonify({"message": "DM deleted"}), 200
+    except Exception as e:
+        logger.error(f"DELETE /dms error: {e}")
+        return jsonify({"error": "Failed to delete DM"}), 500
+
 @automation_bp.route("/dms/<dm_id>/generate-reply", methods=["POST"])
 @require_auth
 def generate_reply(dm_id):
