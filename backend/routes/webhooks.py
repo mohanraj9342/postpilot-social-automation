@@ -211,6 +211,53 @@ def _handle_instagram_comment(ig_account_id: str, value: dict):
     from_user = value.get("from", {})
 
     logger.info(f"[Webhook] Processing IG comment: id={comment_id}, text='{comment_text[:80]}', from={from_user}")
+            if reply_text and comment_id:
+                logger.info(f"[Webhook] Sending comment reply to {comment_id}...")
+                reply_result = reply_to_comment(comment_id, access_token, reply_text)
+                logger.info(f"[Webhook] Comment reply result: {reply_result}")
+
+            # Send DM if action requires it
+            if rule.get("action_type") in ["send_dm", "both"]:
+                dm_text = rule.get("dm_template") or f"Hi! Thanks for your comment. {reply_text}"
+                page_id = account.get("page_id") or ig_account_id
+                
+                # Instagram DMs must be sent using the Facebook Page access token
+                page_access_token = access_token  # default fallback
+                try:
+                    fb_account = supabase.table("social_accounts") \
+                        .select("access_token") \
+                        .eq("page_id", page_id) \
+                        .eq("platform", "facebook") \
+                        .execute()
+                    if fb_account.data and len(fb_account.data) > 0:
+                        page_access_token = fb_account.data[0]["access_token"]
+                        logger.info(f"[Webhook] Using Facebook Page token for DM")
+                    else:
+                        logger.warning(f"[Webhook] No Facebook account found for page {page_id}, using IG token")
+                except Exception as e:
+                    logger.error(f"[Webhook] Error fetching FB page token: {e}")
+                
+                # Use comment_id as recipient to bypass the 24-hour messaging window.
+                # This tells Meta the DM is a direct reply to a specific comment,
+                # which is allowed without an existing conversation.
+                if comment_id:
+                    logger.info(f"[Webhook] Sending DM via comment_id={comment_id} to page {page_id}...")
+                    dm_result = send_instagram_dm_via_comment(page_id, page_access_token, comment_id, dm_text)
+                    logger.info(f"[Webhook] DM result: {dm_result}")
+                else:
+                    # Fallback: try using IGSID (only works within 24-hour window)
+                    dm_recipient_id = from_user.get("self_ig_scoped_id") or from_user.get("id")
+                    if dm_recipient_id:
+                        logger.info(f"[Webhook] Sending DM to IGSID={dm_recipient_id} via page {page_id} (fallback)...")
+                        dm_result = send_instagram_dm(page_id, page_access_token, dm_recipient_id, dm_text)
+                        logger.info(f"[Webhook] DM result: {dm_result}")
+                    else:
+                        logger.warning("[Webhook] Cannot send DM — no comment_id or user ID available")
+
+            # Update rule trigger count
+            try:
+                supabase.table("automation_rules").update({
+                    "trigger_count": (rule.get("trigger_count") or 0) + 1
 
     # Find the social account
     account = _find_social_account(ig_account_id, "instagram")
@@ -362,7 +409,7 @@ def _handle_instagram_dm(ig_account_id: str, value: dict):
         dm_result = supabase.table("dm_messages").insert({
             "user_id": user_id,
             "social_account_id": account_row_id,
-            "platform": "instagram",
+            "platform": account.get("platform", "instagram"),
             "thread_id": value.get("thread_id"),
             "sender_id": sender.get("id", "unknown"),
             "sender_name": sender.get("name", sender.get("username", "Unknown")),
