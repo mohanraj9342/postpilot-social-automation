@@ -110,14 +110,13 @@ export default function InboxPage() {
 
               {selected?.id === dm.id && (
                 <div className="mt-4 pt-4 border-t border-white/10" onClick={e => e.stopPropagation()}>
-                  {dm.ai_reply && (
                     <div className="mb-3">
                       <div className="flex items-center gap-2 mb-1.5">
-                        <Bot className="w-3.5 h-3.5 text-brand-400" />
-                        <span className="text-xs text-slate-400">AI Reply
+                        <MessageSquare className="w-3.5 h-3.5 text-brand-400" />
+                        <span className="text-xs text-slate-400">Reply Draft
                           {dm.ai_confidence && (
                             <span className={`ml-2 font-semibold ${dm.ai_confidence >= 0.7 ? 'text-emerald-400' : 'text-amber-400'}`}>
-                              {Math.round(dm.ai_confidence * 100)}% confidence
+                              {Math.round(dm.ai_confidence * 100)}% AI confidence
                             </span>
                           )}
                         </span>
@@ -128,9 +127,9 @@ export default function InboxPage() {
                         onChange={e => setEditReply(e.target.value)}
                         rows={3}
                         className="textarea-field text-xs"
+                        placeholder="Type your reply here..."
                       />
                     </div>
-                  )}
                   <div className="flex gap-2">
                     <button
                       onClick={() => generateReply(dm)}
@@ -140,7 +139,7 @@ export default function InboxPage() {
                       {aiLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Bot className="w-3.5 h-3.5" />}
                       {dm.ai_reply ? 'Regenerate' : 'Generate AI Reply'}
                     </button>
-                    {dm.ai_reply && dm.ai_reply_status !== 'sent' && (
+                    {dm.ai_reply_status !== 'sent' && (
                       <button
                         onClick={() => sendReply(dm)}
                         disabled={sendLoading || !editReply}
