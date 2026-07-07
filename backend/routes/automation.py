@@ -166,14 +166,32 @@ def approve_reply(dm_id):
         reply_text = body.get("reply", dm_data.get("ai_reply"))
         social = dm_data.get("social_accounts", {})
 
-        # Send the reply
-        if dm_data["platform"] == "instagram":
+        # Send the reply — both Instagram and Facebook use the same Page Messaging API
+        if dm_data["platform"] in ("instagram", "facebook"):
+            # For Facebook messages, try to use the Facebook Page token
+            page_access_token = social.get("access_token", "")
+            page_id = social.get("page_id", "")
+
+            if dm_data["platform"] == "facebook":
+                # The social_account linked might be Instagram; try to find the Facebook token
+                try:
+                    fb_acct = supabase.table("social_accounts") \
+                        .select("access_token, page_id") \
+                        .eq("page_id", page_id) \
+                        .eq("platform", "facebook").execute()
+                    if fb_acct.data and len(fb_acct.data) > 0:
+                        page_access_token = fb_acct.data[0]["access_token"]
+                        page_id = fb_acct.data[0]["page_id"]
+                        logger.info("Using Facebook Page token for reply")
+                except Exception as e:
+                    logger.error(f"Error fetching FB token for reply: {e}")
+
             result = send_instagram_dm(
-                social["page_id"], social["access_token"],
+                page_id, page_access_token,
                 dm_data["sender_id"], reply_text
             )
         else:
-            result = {"success": True}  # Placeholder for Facebook/LinkedIn
+            result = {"success": True}  # Placeholder for LinkedIn
 
         if result["success"]:
             supabase.table("dm_messages").update({
