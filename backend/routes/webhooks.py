@@ -404,6 +404,25 @@ def _handle_instagram_dm(ig_account_id: str, value: dict):
     user_id = account["user_id"]
     account_row_id = account["id"]
 
+    import requests
+    
+    sender_name = sender.get("name", sender.get("username", "Unknown"))
+    sender_id = sender.get("id", "unknown")
+    
+    # If the name is hidden by Meta's webhook, fetch it using the Graph API
+    if sender_name == "Unknown" and sender_id != "unknown":
+        try:
+            profile_resp = requests.get(f"https://graph.facebook.com/v19.0/{sender_id}", params={
+                "fields": "name",
+                "access_token": account.get("access_token")
+            }, timeout=3)
+            profile_data = profile_resp.json()
+            if "name" in profile_data:
+                sender_name = profile_data["name"]
+                logger.info(f"[Webhook] Fetched missing sender name: {sender_name}")
+        except Exception as e:
+            logger.error(f"[Webhook] Could not fetch sender name for {sender_id}: {e}")
+
     # Save DM to database
     try:
         dm_result = supabase.table("dm_messages").insert({
@@ -411,8 +430,8 @@ def _handle_instagram_dm(ig_account_id: str, value: dict):
             "social_account_id": account_row_id,
             "platform": account.get("platform", "instagram"),
             "thread_id": value.get("thread_id"),
-            "sender_id": sender.get("id", "unknown"),
-            "sender_name": sender.get("name", sender.get("username", "Unknown")),
+            "sender_id": sender_id,
+            "sender_name": sender_name,
             "message_text": message_text,
         }).execute()
 
