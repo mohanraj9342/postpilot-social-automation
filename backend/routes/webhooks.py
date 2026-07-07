@@ -116,9 +116,14 @@ def instagram_webhook():
     data = request.get_json()
     logger.info(f"[Webhook] Instagram payload: {json.dumps(data, indent=2)[:2000]}")
 
+    # Detect whether this webhook is from a Facebook Page or Instagram
+    webhook_object = data.get("object", "instagram")  # "page" or "instagram"
+    detected_platform = "facebook" if webhook_object == "page" else "instagram"
+    logger.info(f"[Webhook] Detected platform from object field: {detected_platform} (object={webhook_object})")
+
     for entry in (data.get("entry") or []):
-        ig_account_id = entry.get("id")
-        logger.info(f"[Webhook] Processing entry for IG account: {ig_account_id}")
+        account_id = entry.get("id")
+        logger.info(f"[Webhook] Processing entry for account: {account_id} (platform: {detected_platform})")
 
         # Handle changes (comments, mentions)
         for change in (entry.get("changes") or []):
@@ -128,23 +133,22 @@ def instagram_webhook():
 
             if field == "comments":
                 logger.info(f"[Webhook] 💬 Comment received: '{value.get('text', '')[:100]}'")
-                _handle_instagram_comment(ig_account_id, value)
+                _handle_instagram_comment(account_id, value)
 
             elif field == "mentions":
                 logger.info(f"[Webhook] 📢 Mention received")
-                # Mentions can be handled similarly to comments
-                _handle_instagram_comment(ig_account_id, value)
+                _handle_instagram_comment(account_id, value)
 
         # Handle messaging events (DMs) — these come in a different format
         for messaging_event in (entry.get("messaging") or []):
-            logger.info(f"[Webhook] 📨 DM event received")
-            _handle_instagram_dm(ig_account_id, messaging_event)
+            logger.info(f"[Webhook] 📨 DM event received (platform: {detected_platform})")
+            _handle_dm(account_id, messaging_event, detected_platform)
 
         # Also check for "messages" in changes (some webhook formats)
         for change in (entry.get("changes") or []):
             if change.get("field") == "messages":
-                logger.info(f"[Webhook] 📨 DM via changes format")
-                _handle_instagram_dm(ig_account_id, change.get("value", {}))
+                logger.info(f"[Webhook] 📨 DM via changes format (platform: {detected_platform})")
+                _handle_dm(account_id, change.get("value", {}), detected_platform)
 
     return jsonify({"status": "ok"}), 200
 
@@ -333,8 +337,10 @@ def _handle_instagram_comment(ig_account_id: str, value: dict):
         logger.info(f"[Webhook] No active rules found for this account — comment ignored")
 
 
-def _handle_instagram_dm(ig_account_id: str, value: dict):
-    """Saves incoming DM and optionally auto-replies."""
+def _handle_dm(account_id: str, value: dict, platform: str = "instagram"):
+    """Saves incoming DM (from Instagram or Facebook) and optionally auto-replies."""
+    import requests as http_requests
+
     sender = value.get("sender", {})
     message = value.get("message", {})
     message_text = message.get("text", "") if isinstance(message, dict) else ""
@@ -347,42 +353,67 @@ def _handle_instagram_dm(ig_account_id: str, value: dict):
         logger.info("[Webhook] DM received but no text content — skipping")
         return
 
-    logger.info(f"[Webhook] 📨 Processing DM: from={sender}, text='{message_text[:80]}'")
+    logger.info(f"[Webhook] 📨 Processing {platform} DM: from={sender}, text='{message_text[:80]}'")
 
-    # Find account
-    account = _find_social_account(ig_account_id, "instagram")
+    # Find the social account — try the detected platform first, then fallback
+    account = _find_social_account(account_id, platform)
     if not account:
-        logger.warning(f"[Webhook] ❌ No Instagram account found for DM, ID: {ig_account_id}")
+        # Fallback: try the other platform (Instagram and Facebook share the same page_id)
+        fallback_platform = "instagram" if platform == "facebook" else "facebook"
+        logger.info(f"[Webhook] Trying fallback platform: {fallback_platform}")
+        account = _find_social_account(account_id, fallback_platform)
+    if not account:
+        logger.warning(f"[Webhook] ❌ No account found for DM, ID: {account_id}, platform: {platform}")
         return
 
     user_id = account["user_id"]
     account_row_id = account["id"]
 
-    import requests
-    
+    # For Facebook messages, we need the Facebook Page access token to fetch sender info
+    # Try to get the Facebook account's token if the found account is Instagram
+    access_token = account.get("access_token")
+    if platform == "facebook" and account.get("platform") == "instagram":
+        try:
+            fb_acct = supabase.table("social_accounts") \
+                .select("access_token") \
+                .eq("page_id", account.get("page_id")) \
+                .eq("platform", "facebook").execute()
+            if fb_acct.data and len(fb_acct.data) > 0:
+                access_token = fb_acct.data[0]["access_token"]
+                logger.info("[Webhook] Using Facebook Page token for sender lookup")
+        except Exception as e:
+            logger.error(f"[Webhook] Error fetching FB token: {e}")
+
     sender_name = sender.get("name", sender.get("username", "Unknown"))
     sender_id = sender.get("id", "unknown")
-    
+
     # If the name is hidden by Meta's webhook, fetch it using the Graph API
     if sender_name == "Unknown" and sender_id != "unknown":
         try:
-            profile_resp = requests.get(f"https://graph.facebook.com/v19.0/{sender_id}", params={
-                "fields": "name",
-                "access_token": account.get("access_token")
-            }, timeout=3)
+            profile_resp = http_requests.get(
+                f"https://graph.facebook.com/v19.0/{sender_id}",
+                params={"fields": "name,first_name,last_name", "access_token": access_token},
+                timeout=5
+            )
             profile_data = profile_resp.json()
+            logger.info(f"[Webhook] Profile API response for {sender_id}: {profile_data}")
             if "name" in profile_data:
                 sender_name = profile_data["name"]
-                logger.info(f"[Webhook] Fetched missing sender name: {sender_name}")
+                logger.info(f"[Webhook] ✅ Fetched sender name: {sender_name}")
+            elif "first_name" in profile_data:
+                sender_name = f"{profile_data.get('first_name', '')} {profile_data.get('last_name', '')}".strip()
+                logger.info(f"[Webhook] ✅ Fetched sender name from first/last: {sender_name}")
+            else:
+                logger.warning(f"[Webhook] Could not get name from profile API: {profile_data}")
         except Exception as e:
             logger.error(f"[Webhook] Could not fetch sender name for {sender_id}: {e}")
 
-    # Save DM to database
+    # Save DM to database — use the detected platform, not the account's platform
     try:
         dm_result = supabase.table("dm_messages").insert({
             "user_id": user_id,
             "social_account_id": account_row_id,
-            "platform": account.get("platform", "instagram"),
+            "platform": platform,
             "thread_id": value.get("thread_id"),
             "sender_id": sender_id,
             "sender_name": sender_name,
@@ -390,7 +421,7 @@ def _handle_instagram_dm(ig_account_id: str, value: dict):
         }).execute()
 
         dm_id = dm_result.data[0]["id"] if dm_result.data else None
-        logger.info(f"[Webhook] ✅ DM saved to database: {dm_id}")
+        logger.info(f"[Webhook] ✅ DM saved to database: {dm_id} (platform: {platform})")
     except Exception as e:
         logger.error(f"[Webhook] ❌ Failed to save DM: {e}")
         dm_id = None
@@ -399,8 +430,8 @@ def _handle_instagram_dm(ig_account_id: str, value: dict):
     try:
         supabase.table("notifications").insert({
             "user_id": user_id, "type": "new_dm",
-            "title": "New DM Received 📩",
-            "message": f"{sender.get('name', 'Someone')} sent: \"{message_text[:80]}\"",
+            "title": f"New {platform.title()} DM Received 📩",
+            "message": f"{sender_name} sent: \"{message_text[:80]}\"",
             "related_id": dm_id, "related_type": "dm"
         }).execute()
     except Exception as e:
@@ -429,8 +460,8 @@ def _handle_instagram_dm(ig_account_id: str, value: dict):
                 reply = rule.get("dm_template", "")
 
             if reply:
-                page_id = account.get("page_id") or ig_account_id
-                dm_send_result = send_instagram_dm(page_id, account["access_token"], sender.get("id"), reply)
+                page_id = account.get("page_id") or account_id
+                dm_send_result = send_instagram_dm(page_id, access_token, sender_id, reply)
                 logger.info(f"[Webhook] DM auto-reply result: {dm_send_result}")
 
                 if dm_id:
@@ -471,13 +502,20 @@ def facebook_webhook():
     logger.info(f"[Webhook] 📩 Facebook webhook: {json.dumps(data, indent=2)[:2000]}")
 
     for entry in (data.get("entry") or []):
+        page_id = entry.get("id")
+
+        # Handle comments from feed changes
         for change in (entry.get("changes") or []):
             field = change.get("field")
             value = change.get("value", {})
-            page_id = entry.get("id")
 
             if field == "feed" and value.get("item") == "comment":
                 _handle_facebook_comment(page_id, value)
+
+        # Handle Facebook Messenger DMs
+        for messaging_event in (entry.get("messaging") or []):
+            logger.info(f"[Webhook] 📨 Facebook DM event received")
+            _handle_dm(page_id, messaging_event, "facebook")
 
     return jsonify({"status": "ok"}), 200
 
