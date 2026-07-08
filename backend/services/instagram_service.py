@@ -129,16 +129,23 @@ def get_instagram_comments(media_id: str, access_token: str) -> dict:
 
 def reply_to_comment(comment_id: str, access_token: str, message: str) -> dict:
     """Replies to an Instagram comment."""
+    import logging
+    logger = logging.getLogger(__name__)
     try:
+        logger.info(f"[CommentReply] Posting reply to comment {comment_id}: '{message[:60]}'")
         resp = requests.post(
             f"{GRAPH_API_BASE}/{comment_id}/replies",
             data={"message": message, "access_token": access_token}
         )
         data = resp.json()
+        logger.info(f"[CommentReply] Full API response: {data}")
         if "error" in data:
+            logger.error(f"[CommentReply] ❌ Error: {data['error']}")
             return {"success": False, "error": data["error"]["message"]}
+        logger.info(f"[CommentReply] ✅ Reply posted successfully: {data.get('id')}")
         return {"success": True, "reply_id": data.get("id")}
     except Exception as e:
+        logger.error(f"[CommentReply] ❌ Exception: {e}")
         return {"success": False, "error": str(e)}
 
 

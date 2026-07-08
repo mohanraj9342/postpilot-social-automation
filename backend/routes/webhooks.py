@@ -266,11 +266,29 @@ def _handle_instagram_comment(ig_account_id: str, value: dict):
                 reply_text = rule.get("reply_template", "")
                 logger.info(f"[Webhook] Using template reply: '{reply_text[:60]}'")
 
-            # Send comment reply
-            if reply_text and comment_id:
-                logger.info(f"[Webhook] Sending comment reply to {comment_id}...")
-                reply_result = reply_to_comment(comment_id, access_token, reply_text)
-                logger.info(f"[Webhook] Comment reply result: {reply_result}")
+            # Send comment reply if action requires it
+            if rule.get("action_type") in ["reply", "both"]:
+                if reply_text and comment_id:
+                    # Try to use Facebook Page token (required for instagram_manage_comments)
+                    page_id = account.get("page_id") or ig_account_id
+                    page_access_token = access_token  # default fallback
+                    try:
+                        fb_account = supabase.table("social_accounts") \
+                            .select("access_token") \
+                            .eq("page_id", page_id) \
+                            .eq("platform", "facebook") \
+                            .execute()
+                        if fb_account.data and len(fb_account.data) > 0:
+                            page_access_token = fb_account.data[0]["access_token"]
+                            logger.info(f"[Webhook] Using Facebook Page token for comment reply")
+                        else:
+                            logger.warning(f"[Webhook] No Facebook account found for page {page_id}, using IG token")
+                    except Exception as e:
+                        logger.error(f"[Webhook] Error fetching FB page token for comment: {e}")
+
+                    logger.info(f"[Webhook] Sending comment reply to {comment_id}...")
+                    reply_result = reply_to_comment(comment_id, page_access_token, reply_text)
+                    logger.info(f"[Webhook] Comment reply result: {reply_result}")
 
             # Send DM if action requires it
             if rule.get("action_type") in ["send_dm", "both"]:
