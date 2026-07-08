@@ -130,6 +130,7 @@ def get_instagram_comments(media_id: str, access_token: str) -> dict:
 def reply_to_comment(comment_id: str, access_token: str, message: str) -> dict:
     """Replies to an Instagram comment."""
     import logging
+    from services.supabase_service import supabase
     logger = logging.getLogger(__name__)
     try:
         logger.info(f"[CommentReply] Posting reply to comment {comment_id}: '{message[:60]}'")
@@ -139,6 +140,15 @@ def reply_to_comment(comment_id: str, access_token: str, message: str) -> dict:
         )
         data = resp.json()
         logger.info(f"[CommentReply] Full API response: {data}")
+        
+        # Log to Supabase so we can read it remotely
+        supabase.table("api_logs").insert({
+            "endpoint": f"/comment/{comment_id}/replies",
+            "method": "POST",
+            "status_code": resp.status_code,
+            "error_message": str(data)[:1000]
+        }).execute()
+        
         if "error" in data:
             logger.error(f"[CommentReply] ❌ Error: {data['error']}")
             return {"success": False, "error": data["error"]["message"]}
