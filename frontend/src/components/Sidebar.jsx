@@ -39,8 +39,8 @@ export default function Sidebar({ open, onClose }) {
       {/* Logo */}
       <div className="flex items-center justify-between px-5 py-5 border-b border-white/5">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-400 to-purple-500 flex items-center justify-center shadow-lg">
-            <Bot className="w-5 h-5 text-white" />
+          <div className="w-9 h-9 rounded-xl overflow-hidden shadow-lg">
+            <img src="/icon.png" alt="PostPilot Logo" className="w-full h-full object-cover" />
           </div>
           <div>
             <span className="text-base font-bold text-white">PostPilot</span>
