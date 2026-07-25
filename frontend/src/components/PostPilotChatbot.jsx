@@ -196,11 +196,11 @@ export default function PostPilotChatbot() {
         onClick={handleToggle}
         className={`
           fixed bottom-6 right-6 z-50 w-14 h-14 rounded-full
-          bg-gradient-to-br from-brand-500 to-purple-600
+          ${isOpen ? 'bg-gradient-to-br from-brand-500 to-purple-600' : 'bg-transparent overflow-hidden'}
           flex items-center justify-center
           shadow-xl shadow-brand-500/30
           hover:scale-110 active:scale-95
-          transition-transform duration-200 cursor-pointer
+          transition-all duration-200 cursor-pointer
           chatbot-fab
         `}
         title="PostPilot Chatbot"
@@ -208,7 +208,7 @@ export default function PostPilotChatbot() {
         {isOpen ? (
           <X className="w-6 h-6 text-white" />
         ) : (
-          <MessageCircle className="w-6 h-6 text-white" />
+          <img src="/icon.png" alt="Open Chat" className="w-full h-full object-cover" />
         )}
       </button>
 
