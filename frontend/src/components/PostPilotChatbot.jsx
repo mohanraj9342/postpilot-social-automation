@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
-import { Bot, X, Send, Loader2, MessageCircle, Sparkles, Maximize2, Minimize2 } from 'lucide-react'
+import { X, Send, Loader2, MessageCircle, Sparkles, Maximize2, Minimize2 } from 'lucide-react'
 import { chatbotAPI } from '../services/api'
 
 // ── Quick suggestion chips ─────────────────────────────────────────
@@ -44,8 +44,8 @@ function FormatText({ text }) {
 function TypingIndicator() {
   return (
     <div className="flex items-start gap-2.5 chatbot-msg">
-      <div className="w-7 h-7 rounded-full bg-gradient-to-br from-brand-500 to-purple-500 flex items-center justify-center shrink-0">
-        <Bot className="w-3.5 h-3.5 text-white" />
+      <div className="w-7 h-7 rounded-full overflow-hidden shrink-0">
+        <img src="/icon.png" alt="PostPilot Logo" className="w-full h-full object-cover" />
       </div>
       <div className="px-4 py-3 rounded-2xl rounded-tl-sm bg-white/10 border border-white/10">
         <div className="chatbot-typing flex items-center gap-0.5 h-4">
@@ -67,8 +67,8 @@ function ChatMessage({ msg }) {
     <div className={`flex items-start gap-2.5 chatbot-msg ${isBot ? '' : 'flex-row-reverse'}`}>
       {/* Avatar */}
       {isBot ? (
-        <div className="w-7 h-7 rounded-full bg-gradient-to-br from-brand-500 to-purple-500 flex items-center justify-center shrink-0 shadow-lg">
-          <Bot className="w-3.5 h-3.5 text-white" />
+        <div className="w-7 h-7 rounded-full overflow-hidden shrink-0 shadow-lg">
+          <img src="/icon.png" alt="PostPilot Logo" className="w-full h-full object-cover" />
         </div>
       ) : (
         <div className="w-7 h-7 rounded-full bg-gradient-to-br from-emerald-500 to-teal-500 flex items-center justify-center shrink-0 shadow-lg">
@@ -238,8 +238,8 @@ export default function PostPilotChatbot() {
               background: 'linear-gradient(135deg, rgba(26,96,232,0.15) 0%, rgba(147,51,234,0.15) 100%)',
             }}
           >
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-500 to-purple-500 flex items-center justify-center shadow-lg">
-              <Bot className="w-5 h-5 text-white" />
+            <div className="w-9 h-9 rounded-xl overflow-hidden shadow-lg shrink-0">
+              <img src="/icon.png" alt="PostPilot Logo" className="w-full h-full object-cover" />
             </div>
             <div className="flex-1 min-w-0">
               <h3 className="text-sm font-bold text-white">PostPilot Chatbot</h3>
