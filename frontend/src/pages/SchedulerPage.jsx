@@ -1013,6 +1013,36 @@ export default function SchedulerPage() {
   useEffect(() => {
     setLoading(true)
     loadPosts().finally(() => setLoading(false))
+
+    // ── Auto-poll every 30 s so statuses update without a manual refresh ──
+    const POLL_MS = 30_000
+    let intervalId = null
+
+    function startPoll() {
+      intervalId = setInterval(() => {
+        // Only poll if the tab is visible — avoids unnecessary requests
+        if (!document.hidden) loadPosts()
+      }, POLL_MS)
+    }
+
+    function handleVisibility() {
+      if (document.hidden) {
+        clearInterval(intervalId)
+        intervalId = null
+      } else {
+        // Tab just became visible — refresh immediately then restart poll
+        loadPosts()
+        startPoll()
+      }
+    }
+
+    startPoll()
+    document.addEventListener('visibilitychange', handleVisibility)
+
+    return () => {
+      clearInterval(intervalId)
+      document.removeEventListener('visibilitychange', handleVisibility)
+    }
   }, [loadPosts])
 
   async function cancelPost(id) {

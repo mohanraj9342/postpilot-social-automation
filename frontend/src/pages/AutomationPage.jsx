@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import { useForm } from 'react-hook-form'
 import { automationAPI, authAPI } from '../services/api'
 import { useToast } from '../context/NotificationContext'
@@ -19,11 +19,42 @@ export default function AutomationPage() {
     defaultValues: { trigger_type: 'comment_keyword', action_type: 'reply_comment', use_ai_reply: false }
   })
 
-  useEffect(() => {
-    Promise.all([automationAPI.getRules(), authAPI.getSocialAccounts()])
+  const loadData = useCallback(() => {
+    return Promise.all([automationAPI.getRules(), authAPI.getSocialAccounts()])
       .then(([r, a]) => { setRules(r.data || []); setAccounts(a.data || []) })
-      .finally(() => setLoading(false))
   }, [])
+
+  useEffect(() => {
+    loadData().finally(() => setLoading(false))
+
+    // ── Auto-poll every 30 s so rule trigger counts update without a manual refresh ──
+    const POLL_MS = 30_000
+    let intervalId = null
+
+    function startPoll() {
+      intervalId = setInterval(() => {
+        if (!document.hidden) loadData()
+      }, POLL_MS)
+    }
+
+    function handleVisibility() {
+      if (document.hidden) {
+        clearInterval(intervalId)
+        intervalId = null
+      } else {
+        loadData()
+        startPoll()
+      }
+    }
+
+    startPoll()
+    document.addEventListener('visibilitychange', handleVisibility)
+
+    return () => {
+      clearInterval(intervalId)
+      document.removeEventListener('visibilitychange', handleVisibility)
+    }
+  }, [loadData])
 
   async function onCreate(data) {
     setSaving(true)
