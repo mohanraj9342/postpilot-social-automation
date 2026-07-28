@@ -28,7 +28,7 @@ export default function AutomationPage() {
     loadData().finally(() => setLoading(false))
 
     // ── Auto-poll every 30 s so rule trigger counts update without a manual refresh ──
-    const POLL_MS = 5_000
+    const POLL_MS = 30_000
     let intervalId = null
 
     function startPoll() {
