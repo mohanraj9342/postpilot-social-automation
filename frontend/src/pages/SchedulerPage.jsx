@@ -1015,7 +1015,7 @@ export default function SchedulerPage() {
     loadPosts().finally(() => setLoading(false))
 
     // ── Auto-poll every 30 s so statuses update without a manual refresh ──
-    const POLL_MS = 30_000
+    const POLL_MS = 5_000
     let intervalId = null
 
     function startPoll() {
