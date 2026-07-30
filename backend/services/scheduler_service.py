@@ -100,8 +100,11 @@ def check_and_publish_scheduled_posts():
 
 def cleanup_cloudinary_media():
     """
-    Runs every hour. Finds posts that were successfully published more
-    than 5 days ago and deletes their media from Cloudinary to free storage.
+    Runs every hour. Deletes Cloudinary media for posts that no longer need it:
+    - 'posted' posts: deletes media 5 days after posted_at
+    - 'failed' posts: deletes media 5 days after scheduled_at (post won't be retried)
+    - 'cancelled' posts: deletes media 5 days after scheduled_at (post was cancelled)
+    - 'scheduled' posts are NEVER touched — they still need their media.
     """
     from services.supabase_service import supabase
     import cloudinary
@@ -120,23 +123,45 @@ def cleanup_cloudinary_media():
     )
 
     cutoff = (datetime.now(timezone.utc) - timedelta(days=5)).isoformat()
+    all_posts_to_clean = []
 
     try:
-        # Find posted items with a cloudinary_public_id that were posted > 5 days ago
-        result = supabase.table("scheduled_posts") \
-            .select("id, cloudinary_public_id, media_type") \
+        # 1. Find POSTED items — use posted_at as reference date
+        posted_result = supabase.table("scheduled_posts") \
+            .select("id, cloudinary_public_id, media_type, status") \
             .eq("status", "posted") \
             .not_.is_("cloudinary_public_id", "null") \
             .lte("posted_at", cutoff) \
             .execute()
+        all_posts_to_clean.extend(posted_result.data or [])
 
-        posts = result.data or []
-        if not posts:
+        # 2. Find FAILED items — use scheduled_at as reference date (no posted_at exists)
+        failed_result = supabase.table("scheduled_posts") \
+            .select("id, cloudinary_public_id, media_type, status") \
+            .eq("status", "failed") \
+            .not_.is_("cloudinary_public_id", "null") \
+            .lte("scheduled_at", cutoff) \
+            .execute()
+        all_posts_to_clean.extend(failed_result.data or [])
+
+        # 3. Find CANCELLED items — use scheduled_at as reference date
+        cancelled_result = supabase.table("scheduled_posts") \
+            .select("id, cloudinary_public_id, media_type, status") \
+            .eq("status", "cancelled") \
+            .not_.is_("cloudinary_public_id", "null") \
+            .lte("scheduled_at", cutoff) \
+            .execute()
+        all_posts_to_clean.extend(cancelled_result.data or [])
+
+        if not all_posts_to_clean:
             return
 
-        logger.info(f"[Cleanup] Found {len(posts)} posts to clean up from Cloudinary")
+        logger.info(f"[Cleanup] Found {len(all_posts_to_clean)} posts to clean up from Cloudinary "
+                     f"(posted: {len(posted_result.data or [])}, "
+                     f"failed: {len(failed_result.data or [])}, "
+                     f"cancelled: {len(cancelled_result.data or [])})")
 
-        for post in posts:
+        for post in all_posts_to_clean:
             public_id = post.get("cloudinary_public_id")
             if not public_id:
                 continue
@@ -149,7 +174,7 @@ def cleanup_cloudinary_media():
                 supabase.table("scheduled_posts") \
                     .update({"cloudinary_public_id": None}) \
                     .eq("id", post["id"]).execute()
-                logger.info(f"[Cleanup] Deleted Cloudinary media: {public_id}")
+                logger.info(f"[Cleanup] Deleted Cloudinary media ({post.get('status')}): {public_id}")
             except Exception as e:
                 logger.error(f"[Cleanup] Failed to delete {public_id}: {e}")
 
