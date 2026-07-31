@@ -425,10 +425,10 @@ def init_scheduler(app):
             max_instances=1,
             coalesce=True
         )
-        # Cleanup job — every hour, deletes Cloudinary media 5 days after successful post
+        # Cleanup job — every 12 hours, deletes Cloudinary media 5 days after post/fail/cancel
         scheduler.add_job(
             func=cleanup_cloudinary_media,
-            trigger=IntervalTrigger(hours=1),
+            trigger=IntervalTrigger(hours=12),
             id="cloudinary_cleanup",
             name="Cleanup Cloudinary Media",
             replace_existing=True,
@@ -446,5 +446,5 @@ def init_scheduler(app):
             coalesce=True
         )
         scheduler.start()
-        logger.info("[Scheduler] APScheduler started — publish every 60s, cleanup every 1h, analytics every 6h")
+        logger.info("[Scheduler] APScheduler started — publish every 60s, cleanup every 12h, analytics every 6h")
 
