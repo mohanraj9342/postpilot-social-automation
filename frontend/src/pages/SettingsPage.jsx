@@ -255,6 +255,19 @@ export default function SettingsPage() {
       {activeTab === 'accounts' && (
         <div className="max-w-2xl space-y-6">
 
+          {/* Setup Requirements Notice */}
+          <div className="bg-blue-50/50 border border-blue-100 rounded-xl p-4 flex gap-3 text-blue-900 shadow-sm">
+            <AlertTriangle className="w-5 h-5 text-blue-500 shrink-0 mt-0.5" />
+            <div>
+              <h4 className="font-semibold text-sm mb-1">Important Requirements</h4>
+              <ul className="text-sm space-y-1 text-blue-800/80 list-disc list-inside">
+                <li>You must have a <span className="font-medium">Facebook Page</span> (you must be an admin).</li>
+                <li>You must have an <span className="font-medium">Instagram Business or Creator Account</span> (personal accounts are not supported).</li>
+                <li>Your Instagram Business account <span className="font-medium">must be officially linked</span> to your Facebook Page in the Instagram app settings.</li>
+              </ul>
+            </div>
+          </div>
+
           {/* Meta OAuth connect card */}
           <div className="glass-card border-brand-500/20 bg-gradient-to-br from-blue-500/5 to-pink-500/5">
             <div className="flex items-start gap-4">
