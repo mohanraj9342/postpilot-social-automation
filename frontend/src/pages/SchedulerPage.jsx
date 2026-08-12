@@ -237,12 +237,16 @@ function ScheduleOnlyModal({ open, onClose, accounts, onScheduled }) {
         : []
 
       const mediaUrl = uploadedMedia?.url || data.media_url || null
+      let detectedMediaType = uploadedMedia?.media_type || 'image'
+      if (!uploadedMedia && mediaUrl && mediaUrl.match(/\.(mp4|mov|avi|webm)$/i)) {
+        detectedMediaType = 'video'
+      }
 
       const payload = {
         caption: data.caption,
         hashtags: data.hashtags?.split(',').map(h => h.trim()).filter(Boolean) || [],
         media_urls: mediaUrl ? [mediaUrl] : [],
-        media_type: uploadedMedia?.media_type || 'image',
+        media_type: detectedMediaType,
         scheduled_at: localToISO(data.scheduled_at),
         collaborators: collabList,
         cloudinary_public_id: uploadedMedia?.public_id || null,
@@ -615,12 +619,16 @@ function SchedulerModal({ open, onClose, accounts, onScheduled }) {
         : []
 
       const mediaUrl = uploadedMedia2?.url || data.media_url || null
+      let detectedMediaType = uploadedMedia2?.media_type || 'image'
+      if (!uploadedMedia2 && mediaUrl && mediaUrl.match(/\.(mp4|mov|avi|webm)$/i)) {
+        detectedMediaType = 'video'
+      }
 
       const payload = {
         caption: data.caption,
         hashtags: data.hashtags?.split(',').map(h => h.trim()).filter(Boolean) || [],
         media_urls: mediaUrl ? [mediaUrl] : [],
-        media_type: uploadedMedia2?.media_type || 'image',
+        media_type: detectedMediaType,
         scheduled_at: localToISO(data.scheduled_at),
         collaborators: collabList,
         cloudinary_public_id: uploadedMedia2?.public_id || null,
