@@ -11,37 +11,80 @@ logger = logging.getLogger(__name__)
 
 # ── Groq (Primary) ────────────────────────────────────────────────
 # Free tier: 14,400 req/day — no IP/regional blocks on cloud servers
-_GROQ_URL  = "https://api.groq.com/openai/v1/chat/completions"
-_GROQ_KEY  = getattr(Config, 'GROQ_API_KEY', None)
+_GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+_GROQ_MODELS_URL = "https://api.groq.com/openai/v1/models"
 
-GROQ_MODELS = [
-    "llama3-8b-8192",            # Very stable, fast
-    "llama-3.3-70b-versatile",   # Highest quality
-    "mixtral-8x7b-32768",        # Good fallback
+DEFAULT_GROQ_MODELS = [
+    "llama-3.3-70b-versatile",
+    "llama-3.1-8b-instant",
+    "llama-3.2-3b-preview",
+    "llama-3.2-1b-preview",
+    "llama-3.2-11b-vision-preview",
+    "gemma2-9b-it",
+    "deepseek-r1-distill-llama-70b",
+    "qwen-2.5-32b",
 ]
 
 # ── Gemini (Fallback) ─────────────────────────────────────────────
 _GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models"
-_GEMINI_KEY = getattr(Config, 'GEMINI_API_KEY', None)
 
 GEMINI_MODELS = [
     "gemini-2.0-flash",
     "gemini-2.0-flash-lite",
+    "gemini-1.5-flash",
+    "gemini-1.5-pro",
 ]
 
 
+def _get_groq_key() -> str:
+    key = getattr(Config, 'GROQ_API_KEY', None) or ""
+    return str(key).strip().strip("'").strip('"')
+
+
+def _get_gemini_key() -> str:
+    key = getattr(Config, 'GEMINI_API_KEY', None) or ""
+    return str(key).strip().strip("'").strip('"')
+
+
+def _get_active_groq_models(key: str) -> list:
+    """Fetch active chat models directly from Groq API."""
+    try:
+        resp = http.get(
+            _GROQ_MODELS_URL,
+            headers={"Authorization": f"Bearer {key}"},
+            timeout=5,
+        )
+        if resp.status_code == 200:
+            data = resp.json().get("data", [])
+            valid = []
+            for item in data:
+                mid = item.get("id", "")
+                # Skip non-chat models like whisper or guard
+                if mid and not any(skip in mid for skip in ["whisper", "guard", "embedding"]):
+                    valid.append(mid)
+            if valid:
+                logger.info(f"[Groq] Discovered {len(valid)} active models from API: {valid}")
+                return valid
+    except Exception as e:
+        logger.warning(f"[Groq] Dynamic model discovery failed: {e}")
+    return DEFAULT_GROQ_MODELS
+
+
 def _call_groq(prompt: str) -> str:
-    """Calls Groq API — fast, free, no regional/IP restrictions."""
-    if not _GROQ_KEY:
+    """Calls Groq API with dynamic active model discovery and fallbacks."""
+    key = _get_groq_key()
+    if not key:
         raise Exception("AI provider not configured")
 
+    models_to_try = _get_active_groq_models(key)
     first_error = None
-    for model in GROQ_MODELS:
+
+    for model in models_to_try:
         try:
             resp = http.post(
                 _GROQ_URL,
                 headers={
-                    "Authorization": f"Bearer {_GROQ_KEY}",
+                    "Authorization": f"Bearer {key}",
                     "Content-Type": "application/json",
                 },
                 json={
@@ -59,15 +102,14 @@ def _call_groq(prompt: str) -> str:
                 logger.info(f"[Groq] ✅ Success with {model}")
                 return text
 
-            err    = data.get("error", {})
-            code   = resp.status_code
-            msg    = err.get("message", str(data))[:120]
+            err = data.get("error", {})
+            code = resp.status_code
+            msg = err.get("message", str(data))[:120]
             logger.warning(f"[Groq] ❌ {model}: {code} — {msg}")
 
             if first_error is None:
                 first_error = Exception(f"AI generation error: {code} {msg}")
 
-            # Try the next model on any API error (including 404 model not found)
             continue
 
         except http.exceptions.RequestException as e:
@@ -81,7 +123,8 @@ def _call_groq(prompt: str) -> str:
 
 def _call_gemini(prompt: str) -> str:
     """Calls Gemini v1beta REST API — used as fallback if Groq fails."""
-    if not _GEMINI_KEY:
+    key = _get_gemini_key()
+    if not key:
         raise Exception("Fallback AI provider not configured")
 
     first_error = None
@@ -90,7 +133,7 @@ def _call_gemini(prompt: str) -> str:
         try:
             resp = http.post(
                 url,
-                params={"key": _GEMINI_KEY},
+                params={"key": key},
                 json={
                     "contents": [{"parts": [{"text": prompt}]}],
                     "generationConfig": {"temperature": 0.7, "maxOutputTokens": 2048},
@@ -109,10 +152,10 @@ def _call_gemini(prompt: str) -> str:
                         return parts[0].get("text", "").strip()
                 raise Exception("AI returned an empty response")
 
-            err    = data.get("error", {})
-            code   = err.get("code", resp.status_code)
+            err = data.get("error", {})
+            code = err.get("code", resp.status_code)
             status = err.get("status", "")
-            msg    = err.get("message", "")[:120]
+            msg = err.get("message", "")[:120]
             logger.warning(f"[Gemini] ❌ {model}: {code} {status} — {msg}")
 
             if first_error is None:
@@ -135,16 +178,18 @@ def _call_ai(prompt: str) -> str:
     Tries Groq first (fast, free, no IP blocks).
     Falls back to Gemini if Groq is unavailable.
     """
-    # Try Groq first    groq_error = None
-    if _GROQ_KEY:
+    groq_key = _get_groq_key()
+    gemini_key = _get_gemini_key()
+    groq_error = None
+
+    if groq_key:
         try:
             return _call_groq(prompt)
         except Exception as e:
             groq_error = str(e)
             logger.warning(f"[AI] Groq failed, trying Gemini: {e}")
 
-    # Fall back to Gemini
-    if _GEMINI_KEY:
+    if gemini_key:
         try:
             return _call_gemini(prompt)
         except Exception as e:
@@ -152,10 +197,10 @@ def _call_ai(prompt: str) -> str:
             raise Exception("AI generation is temporarily unavailable. Please try again later.")
 
     if groq_error:
-        # Groq was configured but failed; do not expose internal error details to frontend
         raise Exception("AI generation is temporarily unavailable. Please try again later.")
 
     raise Exception("PostPilot AI is not configured. Please contact support.")
+
 
 def _parse_json(raw: str) -> dict:
     """Strips markdown fences and parses JSON safely."""
