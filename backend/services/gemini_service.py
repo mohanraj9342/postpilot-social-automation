@@ -15,9 +15,9 @@ _GROQ_URL  = "https://api.groq.com/openai/v1/chat/completions"
 _GROQ_KEY  = getattr(Config, 'GROQ_API_KEY', None)
 
 GROQ_MODELS = [
-    "llama-3.1-8b-instant",      # 14,400 RPD — fastest, very capable
-    "llama-3.3-70b-versatile",   # 1,000 RPD  — highest quality
-    "mixtral-8x7b-32768",        # 14,400 RPD — good quality fallback
+    "llama3-8b-8192",            # Very stable, fast
+    "llama-3.3-70b-versatile",   # Highest quality
+    "mixtral-8x7b-32768",        # Good fallback
 ]
 
 # ── Gemini (Fallback) ─────────────────────────────────────────────
@@ -67,9 +67,8 @@ def _call_groq(prompt: str) -> str:
             if first_error is None:
                 first_error = Exception(f"AI generation error: {code} {msg}")
 
-            if code in (429, 503, 500):
-                continue   # try next model
-            raise Exception(f"AI generation error: {code} {msg}")
+            # Try the next model on any API error (including 404 model not found)
+            continue
 
         except http.exceptions.RequestException as e:
             logger.warning(f"[Groq] 🔌 Network error on {model}: {e}")
