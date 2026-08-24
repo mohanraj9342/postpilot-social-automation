@@ -136,11 +136,12 @@ def _call_ai(prompt: str) -> str:
     Tries Groq first (fast, free, no IP blocks).
     Falls back to Gemini if Groq is unavailable.
     """
-    # Try Groq first
+    # Try Groq first    groq_error = None
     if _GROQ_KEY:
         try:
             return _call_groq(prompt)
         except Exception as e:
+            groq_error = str(e)
             logger.warning(f"[AI] Groq failed, trying Gemini: {e}")
 
     # Fall back to Gemini
@@ -148,10 +149,14 @@ def _call_ai(prompt: str) -> str:
         try:
             return _call_gemini(prompt)
         except Exception as e:
-            raise Exception(f"PostPilot AI is temporarily unavailable. Please try again later.")
+            logger.error(f"[AI] Gemini fallback failed: {e}")
+            raise Exception("AI generation is temporarily unavailable. Please try again later.")
+
+    if groq_error:
+        # Groq was configured but failed; do not expose internal error details to frontend
+        raise Exception("AI generation is temporarily unavailable. Please try again later.")
 
     raise Exception("PostPilot AI is not configured. Please contact support.")
-
 
 def _parse_json(raw: str) -> dict:
     """Strips markdown fences and parses JSON safely."""
