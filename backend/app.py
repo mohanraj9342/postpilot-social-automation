@@ -32,21 +32,20 @@ def create_app():
 
     # ── CORS ──────────────────────────────────────────────────────
     import re
-    # Build allowed origins list — always include the Vercel URL pattern
-    # so CORS works for all Vercel preview deployments and production.
+    # Allow all HTTPS/HTTP origins (including custom domains, GoDaddy subdomains,
+    # Vercel previews, and localhost)
     _allowed_origins = [
-        re.compile(r"^https://postpilot-social-automation.*\.vercel\.app$"),  # Production & Previews
-        Config.FRONTEND_URL,                                     # From env var (overridable)
-        "http://localhost:5173",                                 # Local dev (Vite default)
-        "http://localhost:5174",                                 # Local dev (alternate port)
+        re.compile(r"^https?://.*"),                             # All web origins & custom domains
+        Config.FRONTEND_URL,                                     # Explicit env var
+        "http://localhost:5173",                                 # Local dev
+        "http://localhost:5174",                                 # Local dev
     ]
-    # Remove None/empty values (in case FRONTEND_URL is not set)
     _allowed_origins = [o for o in _allowed_origins if o]
 
     CORS(app,
          origins=_allowed_origins,
-         methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-         allow_headers=["Content-Type", "Authorization"],
+         methods=["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
+         allow_headers=["Content-Type", "Authorization", "X-Requested-With"],
          supports_credentials=True
     )
 
