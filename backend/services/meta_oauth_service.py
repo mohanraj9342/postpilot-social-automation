@@ -33,12 +33,13 @@ PERMISSIONS  = [
 
 # ── State token (JWT-signed, anti-CSRF) ──────────────────────────
 
-def create_state_token(user_id: str) -> str:
-    """Create a signed state token embedding the user_id (expires in 10 min)."""
+def create_state_token(user_id: str, return_to: str = None) -> str:
+    """Generate a signed, short-lived JWT state token with anti-CSRF nonce and optional frontend return URL."""
     payload = {
-        "user_id": user_id,
-        "nonce":   secrets.token_hex(16),
-        "exp":     time.time() + 600,  # 10 minutes
+        "user_id":   user_id,
+        "return_to": return_to,
+        "nonce":     secrets.token_hex(16),
+        "exp":       time.time() + 600,  # 10 minutes
     }
     return jwt.encode(payload, Config.SECRET_KEY, algorithm="HS256")
 
@@ -53,7 +54,7 @@ def decode_state_token(token: str) -> dict | None:
 
 # ── Build OAuth URL ───────────────────────────────────────────────
 
-def build_oauth_url(user_id: str) -> str:
+def build_oauth_url(user_id: str, return_to: str = None) -> str:
     """Build the Facebook OAuth authorization URL.
     
     Uses urllib.parse.urlencode() to properly percent-encode all parameters,
@@ -65,7 +66,7 @@ def build_oauth_url(user_id: str) -> str:
             "META_APP_ID and META_APP_SECRET must be set in environment variables. "
             "Please configure them in your Render dashboard."
         )
-    state = create_state_token(user_id)
+    state = create_state_token(user_id, return_to)
     params = {
         "client_id":     Config.META_APP_ID,
         "redirect_uri":  Config.META_REDIRECT_URI,

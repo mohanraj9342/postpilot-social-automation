@@ -30,8 +30,9 @@ def meta_login():
     Frontend should redirect the browser to this URL.
     Returns 503 if META_APP_ID / META_APP_SECRET are not configured.
     """
+    return_to = request.args.get("return_to") or request.headers.get("Origin") or request.referrer
     try:
-        url = build_oauth_url(request.user_id)
+        url = build_oauth_url(request.user_id, return_to=return_to)
     except RuntimeError as e:
         logger.error(f"Meta OAuth not configured: {e}")
         return jsonify({
@@ -53,7 +54,9 @@ def meta_callback():
     state = request.args.get("state")
     error = request.args.get("error")
 
-    frontend_settings = f"{Config.FRONTEND_URL}/settings"
+    state_data = decode_state_token(state) if state else None
+    frontend_base = (state_data.get("return_to") if state_data else None) or Config.FRONTEND_URL or "http://localhost:5173"
+    frontend_settings = f"{frontend_base.rstrip('/')}/settings"
 
     # 1. Handle user denying permissions
     if error:
@@ -63,7 +66,6 @@ def meta_callback():
         return redirect(f"{frontend_settings}?meta_status=error&error=missing_params")
 
     # 2. Validate state (anti-CSRF)
-    state_data = decode_state_token(state)
     if not state_data:
         return redirect(f"{frontend_settings}?meta_status=error&error=invalid_state")
 
