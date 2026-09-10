@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
-import { authAPI, metaAPI } from '../services/api'
+import { authAPI, metaAPI, linkedinAPI } from '../services/api'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/NotificationContext'
 import {
@@ -130,6 +130,9 @@ export default function SettingsPage() {
   const [accounts, setAccounts]       = useState([])
   const [acctLoading, setAcctLoading] = useState(true)
   const [connecting, setConnecting]   = useState(false)
+  const [linkedinAccounts, setLinkedinAccounts] = useState([])
+  const [linkedinLoading, setLinkedinLoading]   = useState(true)
+  const [linkedinConnecting, setLinkedinConnecting] = useState(false)
   const [profileSaving, setProfileSaving] = useState(false)
   const [activeTab, setActiveTab]     = useState('accounts')
 
@@ -140,7 +143,7 @@ export default function SettingsPage() {
     if (profile) reset({ full_name: profile.full_name || '', avatar_url: profile.avatar_url || '' })
   }, [profile, reset])
 
-  // Handle OAuth callback result (?meta_status=success or error)
+  // Handle OAuth callback result (?meta_status=... or ?linkedin_status=...)
   useEffect(() => {
     const status = searchParams.get('meta_status')
     const count  = searchParams.get('connected')
@@ -154,8 +157,20 @@ export default function SettingsPage() {
     } else if (status === 'error') {
       toast(`Connection failed: ${error || 'Unknown error'}`, 'error')
     }
+
+    // Handle LinkedIn OAuth callback
+    const liStatus = searchParams.get('linkedin_status')
+    if (liStatus === 'success') {
+      toast('✅ LinkedIn account connected successfully!', 'success')
+      loadLinkedInAccounts()
+    } else if (liStatus === 'denied') {
+      toast('You denied the LinkedIn permissions. Please try again.', 'warning')
+    } else if (liStatus === 'error') {
+      toast(`LinkedIn connection failed: ${error || 'Unknown error'}`, 'error')
+    }
+
     // Clean up URL params
-    if (status) setSearchParams({})
+    if (status || liStatus) setSearchParams({})
   }, [])
 
   const loadAccounts = useCallback(async () => {
@@ -170,7 +185,20 @@ export default function SettingsPage() {
     }
   }, [toast])
 
+  const loadLinkedInAccounts = useCallback(async () => {
+    setLinkedinLoading(true)
+    try {
+      const res = await linkedinAPI.getAccounts()
+      setLinkedinAccounts(res.data || [])
+    } catch {
+      // Silently fail — LinkedIn may not be configured yet
+    } finally {
+      setLinkedinLoading(false)
+    }
+  }, [])
+
   useEffect(() => { loadAccounts() }, [loadAccounts])
+  useEffect(() => { loadLinkedInAccounts() }, [loadLinkedInAccounts])
 
   // ── Connect via Meta OAuth ─────────────────────────────────────
   async function handleMetaConnect() {
@@ -204,6 +232,39 @@ export default function SettingsPage() {
       toast('Account disconnected', 'info')
     } catch {
       toast('Failed to disconnect account', 'error')
+    }
+  }
+
+  // ── Connect via LinkedIn OAuth ─────────────────────────────────
+  async function handleLinkedInConnect() {
+    setLinkedinConnecting(true)
+    try {
+      const res = await linkedinAPI.getLoginUrl()
+      const oauthUrl = res.data?.oauth_url
+      if (oauthUrl) {
+        window.location.href = oauthUrl
+      } else {
+        toast('Failed to get LinkedIn OAuth URL', 'error')
+        setLinkedinConnecting(false)
+      }
+    } catch (err) {
+      const msg = err.response?.data?.error
+        || (err.response?.status === 503 ? 'LinkedIn OAuth is not configured on the server.' : null)
+        || err.message
+        || 'LinkedIn connection failed'
+      toast(msg, 'error')
+      setLinkedinConnecting(false)
+    }
+  }
+
+  // ── Disconnect LinkedIn account ────────────────────────────────
+  async function handleLinkedInDisconnect(accountId) {
+    try {
+      await linkedinAPI.disconnect(accountId)
+      setLinkedinAccounts(prev => prev.filter(a => a.id !== accountId))
+      toast('LinkedIn account disconnected', 'info')
+    } catch {
+      toast('Failed to disconnect LinkedIn account', 'error')
     }
   }
 
@@ -368,18 +429,68 @@ export default function SettingsPage() {
             </div>
           )}
 
-          {/* LinkedIn placeholder */}
-          <div className="glass-card opacity-60 border-dashed border-white/10">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-sky-500/10 flex items-center justify-center">
-                <Linkedin className="w-5 h-5 text-sky-400" />
+          {/* LinkedIn OAuth connect card */}
+          <div className="glass-card border-sky-500/20 bg-gradient-to-br from-sky-500/5 to-blue-500/5">
+            <div className="flex items-start gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-sky-600 to-sky-400 flex items-center justify-center shrink-0 shadow-lg">
+                <Linkedin className="w-6 h-6 text-white" />
               </div>
-              <div>
-                <p className="text-sm font-semibold text-white">LinkedIn</p>
-                <p className="text-xs text-slate-500">Coming soon — LinkedIn OAuth integration</p>
+              <div className="flex-1">
+                <h3 className="text-base font-bold text-white">Connect LinkedIn</h3>
+                <p className="text-sm text-slate-400 mt-1 leading-relaxed">
+                  Connect your LinkedIn profile to create and schedule posts directly to your feed.
+                </p>
+                <div className="flex flex-wrap gap-2 mt-3">
+                  {['w_member_social', 'openid', 'profile'].map(p => (
+                    <span key={p} className="badge badge-gray text-[10px] font-mono">{p}</span>
+                  ))}
+                </div>
               </div>
             </div>
+
+            <div className="mt-4 pt-4 border-t border-white/5 flex items-start gap-2">
+              <Shield className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+              <p className="text-xs text-slate-500">
+                Tokens are stored securely. You can disconnect at any time.
+              </p>
+            </div>
+
+            <button
+              onClick={handleLinkedInConnect}
+              disabled={linkedinConnecting}
+              className="mt-4 w-full flex items-center justify-center gap-3 py-3 px-4 rounded-xl
+                bg-gradient-to-r from-sky-600 to-sky-500 hover:from-sky-500 hover:to-sky-400
+                text-white font-semibold text-sm transition-all shadow-lg hover:shadow-sky-500/25
+                disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {linkedinConnecting ? (
+                <><Loader2 className="w-4 h-4 animate-spin" /> Connecting to LinkedIn…</>
+              ) : (
+                <><Linkedin className="w-4 h-4" /> Connect with LinkedIn</>
+              )}
+            </button>
           </div>
+
+          {/* Connected LinkedIn accounts list */}
+          {linkedinLoading ? (
+            <div className="flex justify-center py-4"><Spinner size="md" /></div>
+          ) : linkedinAccounts.length > 0 && (
+            <div>
+              <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                <Linkedin className="w-3.5 h-3.5 text-sky-400" /> LinkedIn ({linkedinAccounts.length})
+              </h3>
+              <div className="space-y-3">
+                {linkedinAccounts.map(a => (
+                  <AccountCard
+                    key={a.id}
+                    account={a}
+                    onDisconnect={handleLinkedInDisconnect}
+                    onReconnect={handleLinkedInConnect}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
