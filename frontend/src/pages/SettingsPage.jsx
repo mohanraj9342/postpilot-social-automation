@@ -317,15 +317,38 @@ export default function SettingsPage() {
         <div className="max-w-2xl space-y-6">
 
           {/* Setup Requirements Notice */}
-          <div className="bg-blue-50/50 border border-blue-100 rounded-xl p-4 flex gap-3 text-blue-900 shadow-sm">
-            <AlertTriangle className="w-5 h-5 text-blue-500 shrink-0 mt-0.5" />
-            <div>
-              <h4 className="font-semibold text-sm mb-1">Important Requirements</h4>
-              <ul className="text-sm space-y-1 text-blue-800/80 list-disc list-inside">
-                <li>You must have a <span className="font-medium">Facebook Page</span> (you must be an admin).</li>
-                <li>You must have an <span className="font-medium">Instagram Business or Creator Account</span> (personal accounts are not supported).</li>
-                <li>Your Instagram Business account <span className="font-medium">must be officially linked</span> to your Facebook Page in the Instagram app settings.</li>
-              </ul>
+          <div className="relative overflow-hidden rounded-2xl border border-amber-500/25 bg-gradient-to-br from-amber-500/10 via-dark-100/90 to-dark-200/90 p-5 shadow-xl backdrop-blur-xl">
+            {/* Subtle glow effect */}
+            <div className="absolute -top-12 -right-12 w-32 h-32 bg-amber-500/10 rounded-full blur-2xl pointer-events-none" />
+
+            <div className="relative flex items-start gap-3.5">
+              <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0 text-amber-400 shadow-sm mt-0.5">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2.5 mb-2">
+                  <h4 className="font-bold text-sm text-white tracking-wide">Important Requirements</h4>
+                  <span className="text-[10px] font-semibold tracking-wider uppercase px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                    Meta Prerequisites
+                  </span>
+                </div>
+
+                <ul className="space-y-2 text-xs sm:text-sm text-slate-300">
+                  <li className="flex items-start gap-2.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400 mt-2 shrink-0 shadow-sm shadow-amber-400/50" />
+                    <span>You must have a <strong className="text-white font-semibold">Facebook Page</strong> (you must be an admin of the page).</span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400 mt-2 shrink-0 shadow-sm shadow-amber-400/50" />
+                    <span>You must have an <strong className="text-white font-semibold">Instagram Business or Creator Account</strong> (personal accounts are not supported by Meta).</span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400 mt-2 shrink-0 shadow-sm shadow-amber-400/50" />
+                    <span>Your Instagram account <strong className="text-white font-semibold">must be officially linked</strong> to your Facebook Page in the Instagram mobile app settings.</span>
+                  </li>
+                </ul>
+              </div>
             </div>
           </div>
 
