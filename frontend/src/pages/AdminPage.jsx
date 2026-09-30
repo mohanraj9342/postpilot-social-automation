@@ -468,7 +468,7 @@ function AdminDashboard({ onLogout }) {
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center py-24 gap-3">
+      <div className="min-h-screen flex flex-col items-center justify-center py-24 gap-3 bg-dark-200" style={{ backgroundColor: '#0c0e18' }}>
         <Spinner size="lg" />
         <p className="text-slate-400 text-sm">Loading admin telemetry & controls...</p>
       </div>
@@ -476,7 +476,8 @@ function AdminDashboard({ onLogout }) {
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-8">
+    <div className="min-h-screen bg-dark-200 text-slate-100 pb-20" style={{ backgroundColor: '#0c0e18', background: 'linear-gradient(135deg, #0c0e18 0%, #10121e 50%, #141624 100%)', backgroundAttachment: 'fixed' }}>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">
 
       {/* Header with Title and Actions */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/5">
@@ -902,6 +903,7 @@ function AdminDashboard({ onLogout }) {
         </div>
       )}
 
+    </div>
     </div>
   )
 }

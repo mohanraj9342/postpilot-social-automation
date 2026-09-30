@@ -4,10 +4,23 @@
 
 @layer base {
   * { @apply border-slate-700; }
+  html {
+    background-color: #0c0e18;
+    color-scheme: dark;
+    min-height: 100%;
+    overscroll-behavior-y: none;
+  }
   body {
     @apply bg-dark-200 text-slate-100 font-sans antialiased;
+    background-color: #0c0e18;
     background: linear-gradient(135deg, #0c0e18 0%, #10121e 50%, #141624 100%);
+    background-attachment: fixed;
     min-height: 100vh;
+    overscroll-behavior-y: none;
+  }
+  #root {
+    min-height: 100vh;
+    background-color: transparent;
   }
   ::-webkit-scrollbar { width: 6px; height: 6px; }
   ::-webkit-scrollbar-track { @apply bg-dark-300; }
