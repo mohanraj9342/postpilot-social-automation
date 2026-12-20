@@ -42,28 +42,15 @@ def verify_meta_signature(payload: bytes, signature: str) -> bool:
 
 @webhooks_bp.route("/debug", methods=["GET"])
 def webhook_debug():
-    """Health check for webhook system."""
+    """Health check for webhook system (safe, read-only, no sensitive data returned)."""
     try:
-        # Count automation rules
-        rules = supabase.table("automation_rules") \
-            .select("id,rule_name,trigger_type,is_active,trigger_keywords,social_account_id", count="exact") \
-            .eq("is_active", True).execute()
+        # Lightweight read-only queries to confirm DB connectivity without exposing user data
+        supabase.table("automation_rules").select("id", count="exact").eq("is_active", True).limit(1).execute()
+        supabase.table("social_accounts").select("id", count="exact").limit(1).execute()
 
-        # Count social accounts
-        accounts = supabase.table("social_accounts") \
-            .select("id,platform,account_id,page_id,account_name") \
-            .execute()
-
-        return jsonify({
-            "status": "ok",
-            "webhook_verify_token_set": bool(Config.INSTAGRAM_WEBHOOK_VERIFY_TOKEN),
-            "meta_app_secret_set": bool(Config.META_APP_SECRET),
-            "active_rules": rules.count or 0,
-            "rules": rules.data or [],
-            "connected_accounts": accounts.data or [],
-        }), 200
-    except Exception as e:
-        return jsonify({"status": "error", "error": str(e)}), 500
+        return jsonify({"status": "ok"}), 200
+    except Exception:
+        return jsonify({"status": "error"}), 500
 
 
 # ─────────────────────────────────────────────────────────────────

@@ -75,10 +75,10 @@ def upload_media():
     try:
         _init_cloudinary()
 
-        # Upload to Cloudinary in 'postpilot' folder
+        # Upload to Cloudinary in user-scoped 'postpilot/<user_id>' folder
         result = cloudinary.uploader.upload(
             file,
-            folder="postpilot",
+            folder=f"postpilot/{request.user_id}",
             resource_type=resource_type,
             # Use original format for videos; auto-optimize images
             format=ext if is_video else None,
@@ -110,7 +110,10 @@ def upload_media():
 @upload_bp.route("/media/<path:public_id>", methods=["DELETE"])
 @require_auth
 def delete_media(public_id):
-    """Delete a media file from Cloudinary by its public_id."""
+    """Delete a media file from Cloudinary by its public_id (scoped to current user)."""
+    expected_prefix = f"postpilot/{request.user_id}/"
+    if not public_id.startswith(expected_prefix):
+        return jsonify({"error": "Forbidden: cannot delete media outside your account"}), 403
     try:
         _init_cloudinary()
         # Try deleting as image first, then video

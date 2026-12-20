@@ -6,6 +6,9 @@
 # DELETE /api/auth/meta/disconnect/<id> → disconnect account
 # ===================================================================
 import logging
+import os
+import re
+from urllib.parse import urlparse
 from flask import Blueprint, request, jsonify, redirect
 from utils.auth_utils import require_auth
 from services.meta_oauth_service import (
@@ -20,6 +23,22 @@ logger = logging.getLogger(__name__)
 meta_oauth_bp = Blueprint("meta_oauth", __name__)
 
 
+def _safe_frontend_base(candidate: str | None) -> str:
+    """Validate OAuth return_to against trusted frontend origins to prevent open redirects."""
+    fallback = (Config.FRONTEND_URL or "http://localhost:5173").rstrip("/")
+    if not candidate:
+        return fallback
+    parsed = urlparse(candidate)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return fallback
+    origin = f"{parsed.scheme}://{parsed.netloc}"
+    extra = {o.strip().rstrip("/") for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip()}
+    allowed_exact = {fallback, "http://localhost:5173", "http://localhost:5174", *extra}
+    if origin in allowed_exact or re.match(r"^https://postpilot-social-automation.*\.vercel\.app$", origin):
+        return origin
+    return fallback
+
+
 # ── Step 1: Generate OAuth login URL ─────────────────────────────
 
 @meta_oauth_bp.route("/login", methods=["GET"])
@@ -30,7 +49,8 @@ def meta_login():
     Frontend should redirect the browser to this URL.
     Returns 503 if META_APP_ID / META_APP_SECRET are not configured.
     """
-    return_to = request.args.get("return_to") or request.headers.get("Origin") or request.referrer
+    raw_return_to = request.args.get("return_to") or request.headers.get("Origin") or request.referrer
+    return_to = _safe_frontend_base(raw_return_to)
     try:
         url = build_oauth_url(request.user_id, return_to=return_to)
     except RuntimeError as e:
@@ -55,8 +75,8 @@ def meta_callback():
     error = request.args.get("error")
 
     state_data = decode_state_token(state) if state else None
-    frontend_base = (state_data.get("return_to") if state_data else None) or Config.FRONTEND_URL or "http://localhost:5173"
-    frontend_settings = f"{frontend_base.rstrip('/')}/settings"
+    frontend_base = _safe_frontend_base(state_data.get("return_to") if state_data else None)
+    frontend_settings = f"{frontend_base}/settings"
 
     # 1. Handle user denying permissions
     if error:

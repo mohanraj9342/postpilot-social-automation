@@ -60,6 +60,11 @@ Thumbs.db
 .coverage
 htmlcov/
 .tox/
+backend/test_*.py
+backend/check_logs.py
+backend/clean_fake_analytics.py
+backend/fix_webhooks.py
+backend/seed_analytics.py
 
 # ── Logs ──────────────────────────────────────────────────────────
 *.log

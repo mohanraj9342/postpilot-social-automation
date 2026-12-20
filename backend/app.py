@@ -31,14 +31,21 @@ def create_app():
     app.config.from_object(Config)
 
     # ── CORS ──────────────────────────────────────────────────────
+    import os
     import re
-    # Allow all HTTPS/HTTP origins (including custom domains, GoDaddy subdomains,
-    # Vercel previews, and localhost)
+    # Restrict CORS to trusted frontend origins (Vercel deployments, configured
+    # FRONTEND_URL / ALLOWED_ORIGINS env vars, and local dev servers).
+    _extra_origins = [
+        o.strip().rstrip("/")
+        for o in os.getenv("ALLOWED_ORIGINS", "").split(",")
+        if o.strip()
+    ]
     _allowed_origins = [
-        re.compile(r"^https?://.*"),                             # All web origins & custom domains
-        Config.FRONTEND_URL,                                     # Explicit env var
-        "http://localhost:5173",                                 # Local dev
-        "http://localhost:5174",                                 # Local dev
+        re.compile(r"^https://postpilot-social-automation.*\.vercel\.app$"),
+        Config.FRONTEND_URL.rstrip("/") if Config.FRONTEND_URL else None,
+        *_extra_origins,
+        "http://localhost:5173",
+        "http://localhost:5174",
     ]
     _allowed_origins = [o for o in _allowed_origins if o]
 

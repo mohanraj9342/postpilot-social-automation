@@ -5,10 +5,12 @@
 # GET  /api/auth/linkedin/accounts   → list connected accounts
 # DELETE /api/auth/linkedin/disconnect/<id> → remove account
 # ===================================================================
-import logging, secrets, hashlib, base64, requests as http
+import logging, requests as http
+from urllib.parse import urlencode
 from flask import Blueprint, request, jsonify, redirect
 from utils.auth_utils import require_auth
 from services.supabase_service import supabase
+from services.meta_oauth_service import create_state_token, decode_state_token
 from config import Config
 
 logger = logging.getLogger(__name__)
@@ -34,10 +36,8 @@ def linkedin_login():
     if not Config.LINKEDIN_CLIENT_ID:
         return jsonify({"error": "LinkedIn OAuth not configured. Set LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET in Render."}), 503
 
-    # Encode user_id in state param (no JWT needed — just pass user_id directly)
-    state = f"{request.user_id}:{secrets.token_urlsafe(16)}"
-    import base64 as b64
-    encoded_state = b64.urlsafe_b64encode(state.encode()).decode()
+    # Signed JWT state token (anti-CSRF, 10-min expiry)
+    encoded_state = create_state_token(request.user_id)
 
     params = {
         "response_type": "code",
@@ -46,8 +46,7 @@ def linkedin_login():
         "scope":         _SCOPES,
         "state":         encoded_state,
     }
-    query = "&".join(f"{k}={v}" for k, v in params.items())
-    oauth_url = f"{_AUTH_URL}?{query}"
+    oauth_url = f"{_AUTH_URL}?{urlencode(params)}"
     return jsonify({"oauth_url": oauth_url}), 200
 
 
@@ -66,12 +65,10 @@ def linkedin_callback():
     if not code or not state:
         return redirect(f"{frontend_settings}?linkedin_status=error&error=missing_params")
 
-    # Decode state to get user_id
-    try:
-        import base64 as b64
-        decoded = b64.urlsafe_b64decode(state.encode()).decode()
-        user_id = decoded.split(":")[0]
-    except Exception:
+    # Verify signed state token (anti-CSRF) to get user_id
+    state_data = decode_state_token(state)
+    user_id = state_data.get("user_id") if state_data else None
+    if not user_id:
         return redirect(f"{frontend_settings}?linkedin_status=error&error=invalid_state")
 
     # Exchange code for access token
