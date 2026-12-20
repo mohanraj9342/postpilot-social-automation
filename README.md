@@ -41,8 +41,10 @@ PostPilot is a full-stack AI-powered social media automation platform that lets 
 - JWT-based API authentication with Supabase token verification
 - Row Level Security (RLS) on all database tables
 - HMAC SHA-256 webhook signature verification
+- Signed JWT OAuth state tokens (anti-CSRF) and allowlisted OAuth redirects
+- User-scoped Cloudinary media uploads and deletion checks
 - Rate limiting (200/hour, 50/minute)
-- CORS with regex matching for Vercel preview deployments
+- Origin-restricted CORS for Vercel deployments and configured frontend domains
 
 ### OAuth Integrations
 - **Meta (Instagram + Facebook):** Full OAuth 2.0 with long-lived tokens (60 days), automatic page discovery, webhook subscription
@@ -50,15 +52,21 @@ PostPilot is a full-stack AI-powered social media automation platform that lets 
 - **Twitter/X:** OAuth 2.0 PKCE flow with tweet posting
 
 ### Media Management
-- Cloudinary integration for image and video uploads
-- Automatic cleanup of Cloudinary media 5 days after successful posting (saves storage)
+- Cloudinary integration for image and video uploads (scoped per user)
+- Automatic cleanup every 12 hours for media older than 5 days (saves storage)
 - Progress tracking during upload
 
 ### Admin Panel
-- Separate admin authentication (username/password)
-- User management (view, activate/deactivate users)
-- Platform-wide statistics and API logs
-- Scheduled posts overview across all users
+- Separate rate-limited admin authentication (username/password)
+- Interactive Recharts analytics (Platform Distribution & Delivery Status)
+- User management (view, search, activate/deactivate users, inspect per-user stats)
+- Platform-wide statistics, All Posts overview, and API logs
+
+### AI Assistant Chatbot
+- Floating PostPilot AI Chatbot for in-app guidance and workflow help
+
+### Automated Keepalive
+- GitHub Actions scheduled workflow (`supabase-keepalive.yml`) pings the read-only health endpoint twice daily to keep free-tier services active
 
 ## Tech Stack
 
@@ -77,6 +85,9 @@ PostPilot is a full-stack AI-powered social media automation platform that lets 
 
 ```
 postpilot-social-automation/
+├── .github/
+│   └── workflows/
+│       └── supabase-keepalive.yml # Scheduled read-only keepalive workflow
 ├── backend/
 │   ├── app.py                    # Flask app factory
 │   ├── config.py                 # Environment configuration
@@ -85,6 +96,7 @@ postpilot-social-automation/
 │   │   └── schema.sql            # Supabase PostgreSQL schema (9 tables)
 │   ├── routes/
 │   │   ├── auth.py               # Authentication & profile APIs
+│   │   ├── chatbot.py            # In-app AI assistant chatbot
 │   │   ├── content.py            # AI content generation
 │   │   ├── scheduler.py          # Post scheduling CRUD
 │   │   ├── automation.py         # Automation rules & DM management
@@ -112,7 +124,7 @@ postpilot-social-automation/
 │   ├── src/
 │   │   ├── App.jsx               # Router (13 routes)
 │   │   ├── pages/                # 13 page components
-│   │   ├── components/           # Layout, Sidebar, TopBar, UIComponents
+│   │   ├── components/           # Layout, Sidebar, TopBar, PostPilotChatbot, UIComponents
 │   │   ├── context/              # AuthContext, NotificationContext
 │   │   ├── hooks/                # useBodyScrollLock
 │   │   └── services/api.js       # Axios API client (9 modules)
